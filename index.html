@@ -72,7 +72,7 @@ nav a.l:hover,nav a.l.on{background:var(--ink);color:#05313f}
 .intro h2 .move .en{margin-left:auto}
 .intro h2 .tale .en{margin-right:auto;flex-direction:row-reverse;color:var(--ink)}
 .intro .foot{align-items:flex-start;padding-top:18px;border-top:1px solid rgba(234,252,255,.45)}
-.intro .foot span{font-size:11px;font-weight:700;letter-spacing:.3em;text-transform:uppercase;padding-top:6px}
+.intro .foot>span{font-size:11px;font-weight:700;letter-spacing:.3em;text-transform:uppercase;padding-top:6px}
 .intro .foot p{max-width:30em;color:var(--ink);font-size:15px;line-height:1.85}
 .js .intro h2.rv{opacity:1;transform:none;transition:none}
 .js .intro h2 .ln{opacity:0;transform:translateY(.45em);letter-spacing:.08em;transition:opacity .9s ease,transform 1.2s var(--ease),letter-spacing 1.7s var(--ease)}
@@ -166,6 +166,50 @@ footer{margin-top:90px;font-size:11px;letter-spacing:.2em;color:var(--dim)}
   *,*::before,*::after{animation:none!important;transition:none!important}
 }
 html{overflow-x:clip}
+/* ---------- motion-design accents (only when the script below runs) ---------- */
+.mg .intro .meta{position:relative}
+.mg .intro h2{position:relative}
+.mg .intro h2 .ln{translate:var(--dx,0px) 0}
+.track{position:absolute;left:0;right:0;bottom:-1px;height:0;pointer-events:none}
+.track .fill{position:absolute;left:0;top:0;width:100%;height:1px;background:var(--aqua);transform-origin:left;transform:scaleX(var(--p,0))}
+.track b{position:absolute;top:-3.5px;width:8px;height:8px;margin-left:-4px;border-radius:50%;border:1.5px solid var(--ink);background:#0a6f9e;box-shadow:0 0 0 0 rgba(95,240,224,0);transition:background .25s,border-color .25s,box-shadow .45s var(--ease)}
+.track b.on{background:var(--aqua);border-color:var(--aqua);box-shadow:0 0 0 5px rgba(95,240,224,.22)}
+.track .tc{position:absolute;left:50%;bottom:12px;translate:-50% 0;font:500 11px/1 var(--mono,ui-monospace),monospace;font-style:normal;letter-spacing:.14em;color:var(--dim);font-variant-numeric:tabular-nums}
+.badge{--w:clamp(84px,8.4vw,118px);position:absolute;right:calc(var(--w)*-.05);top:-18px;width:var(--w);height:var(--w);pointer-events:none}
+.badge svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.badge .turn{position:absolute;inset:0;rotate:var(--turn,0deg)}
+.badge .turn svg{animation:spin 16s linear infinite}
+.badge text{font:700 10.5px "Playfair Display",serif;letter-spacing:.2em;fill:var(--ink)}
+@keyframes spin{to{transform:rotate(360deg)}}
+.mg .intro .foot p span{opacity:.22;transition:opacity .3s}
+.mg .intro .foot p span.lit{opacity:1}
+.mg .head{border-bottom:0;position:relative}
+.mg .head::after{content:'';position:absolute;left:0;right:0;bottom:0;height:1px;background:linear-gradient(90deg,var(--aqua),var(--line) 28%);transform:scaleX(0);transform-origin:left;transition:transform 1.3s var(--ease) .15s}
+.mg .head.in::after{transform:scaleX(1)}
+.mg .head h2{overflow:hidden;padding-bottom:.06em}
+.mg .head h2 span{display:inline-block;white-space:pre;translate:0 110%;transition:translate .9s var(--ease) calc(var(--i)*.028s)}
+.mg .head.in h2 span{translate:0 0}
+@media (max-width:860px){.badge{display:none}.track .tc{display:none}}
+/* ---------- trimmings around the closing title ---------- */
+.surf .deco{position:absolute;pointer-events:none;font-weight:400}
+.surf .lead{left:1.42em;right:.3em;top:.29em;height:1px;background:linear-gradient(90deg,rgba(234,252,255,.15),rgba(234,252,255,.9));transform-origin:left;transform:scaleX(0);transition:transform 1.1s var(--ease)}
+.surf .hello{right:-.68em;top:-.14em;width:.86em;height:.86em;opacity:0;scale:.6;transition:opacity .6s,scale .9s var(--ease)}
+.surf .hello svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.surf .hello .turning{animation:spin 14s linear infinite}
+.surf .hello text{font:700 11.5px "Playfair Display",serif;letter-spacing:.2em;fill:var(--ink)}
+.surf .hello path{fill:none;stroke:var(--ink);stroke-width:2.8;stroke-linecap:round;stroke-linejoin:round}
+.surf .hello .up{animation:rise 1.7s ease-in-out infinite}
+@keyframes rise{0%,100%{translate:0 1.5px}50%{translate:0 -3.5px}}
+.surf .hello .turning path{stroke:none}
+.surf .wave{left:-.06em;width:calc(100% + .12em);bottom:-.22em;height:.17em;overflow:hidden;clip-path:inset(-20% 100% -20% 0);transition:clip-path 1.5s var(--ease)}
+.surf .wave path{fill:none;stroke:url(#wave-tone);stroke-width:2.5;vector-effect:non-scaling-stroke;stroke-linecap:round}
+.surf .wave .clip{mask:none}
+.surf .wave .clip path{animation:flow 3.2s linear infinite}
+@keyframes flow{to{transform:translateX(-100px)}}
+.surf.go .lead{transform:scaleX(1);transition-delay:.9s}
+.surf.go .hello{opacity:1;scale:1;transition-delay:1.55s}
+.surf.go .wave{clip-path:inset(-20% 0 -20% 0);transition-delay:1.1s}
+@media (max-width:640px){.surf .hello{display:none}.surf .lead{right:.1em}}
 </style>
 </head>
 <body>
@@ -272,7 +316,7 @@ html{overflow-x:clip}
 </section>
 
 <section class="contact" id="contact">
-  <h2 class="surf" aria-label="LET'S SURFACE."><span aria-hidden="true"><i style="--i:0">L</i><i style="--i:1">e</i><i style="--i:2">t</i><i style="--i:3">’</i><i style="--i:4">s</i></span><span aria-hidden="true"><i style="--i:5">S</i><i style="--i:6">U</i><i style="--i:7">R</i><i style="--i:8">F</i><i style="--i:9">A</i><i style="--i:10">C</i><i style="--i:11">E</i><i style="--i:12">.</i></span></h2>
+  <h2 class="surf" aria-label="LET'S SURFACE."><span aria-hidden="true"><i style="--i:0">L</i><i style="--i:1">e</i><i style="--i:2">t</i><i style="--i:3">’</i><i style="--i:4">s</i></span><span aria-hidden="true"><i style="--i:5">S</i><i style="--i:6">U</i><i style="--i:7">R</i><i style="--i:8">F</i><i style="--i:9">A</i><i style="--i:10">C</i><i style="--i:11">E</i><i style="--i:12">.</i></span><b class="deco lead" aria-hidden="true"></b><b class="deco hello" aria-hidden="true"><svg class="turning" viewBox="0 0 120 120"><path id="hello-ring" d="M60 60m-46 0a46 46 0 1 1 92 0a46 46 0 1 1-92 0" fill="none"/><text><textPath href="#hello-ring" textLength="286">SAY HELLO · SAY HELLO · </textPath></text></svg><svg viewBox="0 0 120 120"><path class="up" d="M60 77V44M49.5 54.5 60 44 70.5 54.5"/></svg></b><svg class="deco wave" viewBox="0 0 600 30" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="wave-tone" gradientUnits="userSpaceOnUse" x1="0" x2="600"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".22" stop-color="#ffe08a"/><stop offset=".5" stop-color="#fff"/><stop offset=".78" stop-color="#ffe08a"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient></defs><g class="clip"><path d="M0 15 C17 3 33 3 50 15 S83 27 100 15 C117 3 133 3 150 15 S183 27 200 15 C217 3 233 3 250 15 S283 27 300 15 C317 3 333 3 350 15 S383 27 400 15 C417 3 433 3 450 15 S483 27 500 15 C517 3 533 3 550 15 S583 27 600 15 C617 3 633 3 650 15 S683 27 700 15"/></g></svg></h2>
   <div class="links rv">
     <div class="row">
       <small>EMAIL</small>
@@ -1041,7 +1085,6 @@ function start() {
     return g;
   });
 
-  /* bubbles: shaded as air in water (bright thin skin, clear middle, two glints); they rise in loose streams */
   const N = 210, pos = new Float32Array(N * 3), bSize = new Float32Array(N), bSeed = new Float32Array(N), burst = new Float32Array(N);
   const streams = [[-8.6, 1], [-7, -4], [7.4, -3], [9.2, 1.5], [-11, -6], [11.5, -6]];
   for (let i = 0; i < N; i++) {
@@ -1087,11 +1130,8 @@ function start() {
       '  if(disc<=0.) discard;',
       '  float skin=pow(clamp(r,0.,1.),6.);',
       '  float under=smoothstep(.45,.82,r)*smoothstep(.15,.85,q.y);',
-      '  float glint=exp(-dot(q-vec2(-.36,-.42),q-vec2(-.36,-.42))*34.), dot2=exp(-dot(q-vec2(.34,.4),q-vec2(.34,.4))*90.);',
       '  vec3 col=mix(vec3(.3,.78,.9), vec3(.86,.99,1.), smoothstep(.75,1.,r));',
       '  float a=.035+skin*.72+under*.34;',
-      '  col=mix(col, vec3(1.9,2.,2.05), clamp(glint+dot2*.7,0.,1.));',
-      '  a=max(a, glint*.95+dot2*.6);',
       '  gl_FragColor=vec4(col, a*disc*vA*.85);',
       '}'].join('\n')
   }));
@@ -1333,6 +1373,56 @@ function start() {
     head.classList.toggle('glitching', b);
   }
   document.fonts.ready.then(() => requestAnimationFrame(frame));
+})();
+</script>
+<script>
+/* motion-design accents: a timeline on the intro, captions that light up with the scroll, and rising section titles */
+(() => {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const intro = document.querySelector('.intro'), meta = intro && intro.querySelector('.meta'), h2 = intro && intro.querySelector('h2'), text = intro && intro.querySelector('.foot p');
+  if (!meta || !h2 || !text) return;
+  document.documentElement.classList.add('mg');
+
+  const make = (tag, cls, html) => { const el = document.createElement(tag); el.className = cls; el.setAttribute('aria-hidden', 'true'); el.innerHTML = html || ''; return el; };
+  const track = make('span', 'track', '<span class="fill"></span><b style="left:0"></b><b style="left:25%"></b><b style="left:50%"></b><b style="left:75%"></b><b style="left:100%"></b><em class="tc">00:00:00:00</em>');
+  meta.append(track);
+  const keys = [...track.querySelectorAll('b')], code = track.querySelector('.tc');
+
+  const badge = make('span', 'badge', '<span class="turn"><svg viewBox="0 0 120 120"><path id="ring" d="M60 60m-46 0a46 46 0 1 1 92 0a46 46 0 1 1-92 0" fill="none"/><text><textPath href="#ring" textLength="286">MOTION GRAPHIC · KWON MIN KYU · </textPath></text></svg></span><svg viewBox="0 0 120 120"><circle cx="60" cy="60" r="23" fill="none" stroke="rgba(234,252,255,.55)" stroke-width="1.5"/><path d="M54 49.6 72 60 54 70.4Z" fill="#5ff0e0"/></svg>');
+  h2.append(badge);
+
+  const words = text.textContent.trim().split(/\s+/);
+  text.textContent = '';
+  words.forEach((w, n) => { const el = document.createElement('span'); el.textContent = w; text.append(el, n < words.length - 1 ? ' ' : ''); });
+  const spans = [...text.children], lines = [...h2.querySelectorAll('.ln')];
+
+  document.querySelectorAll('.head h2').forEach(title => {
+    const chars = [...title.textContent];
+    title.setAttribute('aria-label', title.textContent);
+    title.textContent = '';
+    chars.forEach((c, i) => { const el = document.createElement('span'); el.textContent = c; el.style.setProperty('--i', i); el.setAttribute('aria-hidden', 'true'); title.append(el); });
+  });
+
+  const clamp = v => Math.min(1, Math.max(0, v)), two = n => String(n).padStart(2, '0');
+  let queued = false;
+  function update() {
+    queued = false;
+    /* 0 as the intro comes up from below, 1 once it has been read */
+    const top = intro.getBoundingClientRect().top, p = clamp((innerHeight * .85 - top) / (innerHeight * .95));
+    track.style.setProperty('--p', p);
+    keys.forEach((k, n) => k.classList.toggle('on', p >= n / 4 - .001));
+    const f = Math.round(p * 120);
+    code.textContent = '00:00:' + two(Math.floor(f / 24)) + ':' + two(f % 24);
+    const lit = Math.round(clamp((p - .25) / .6) * spans.length);
+    spans.forEach((el, n) => el.classList.toggle('lit', n < lit));
+    const away = Math.pow(1 - clamp(p / .8), 2) * Math.min(150, innerWidth * .1);
+    lines.forEach((el, n) => el.style.setProperty('--dx', (n < 2 ? -away : away) * (n === 1 || n === 2 ? 1 : .45) + 'px'));
+    badge.style.setProperty('--turn', p * 200 + 'deg');
+  }
+  const ask = () => { if (!queued) { queued = true; requestAnimationFrame(update); } };
+  addEventListener('scroll', ask, { passive: true });
+  addEventListener('resize', ask);
+  update();
 })();
 </script>
 </body>
