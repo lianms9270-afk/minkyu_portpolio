@@ -201,14 +201,8 @@ html{overflow-x:clip}
 .surf .hello .up{animation:rise 1.7s ease-in-out infinite}
 @keyframes rise{0%,100%{translate:0 1.5px}50%{translate:0 -3.5px}}
 .surf .hello .turning path{stroke:none}
-.surf .wave{left:-.06em;width:calc(100% + .12em);bottom:-.22em;height:.17em;overflow:hidden;clip-path:inset(-20% 100% -20% 0);transition:clip-path 1.5s var(--ease)}
-.surf .wave path{fill:none;stroke:url(#wave-tone);stroke-width:2.5;vector-effect:non-scaling-stroke;stroke-linecap:round}
-.surf .wave .clip{mask:none}
-.surf .wave .clip path{animation:flow 3.2s linear infinite}
-@keyframes flow{to{transform:translateX(-100px)}}
 .surf.go .lead{transform:scaleX(1);transition-delay:.9s}
 .surf.go .hello{opacity:1;scale:1;transition-delay:1.55s}
-.surf.go .wave{clip-path:inset(-20% 0 -20% 0);transition-delay:1.1s}
 @media (max-width:640px){.surf .hello{display:none}.surf .lead{right:.1em}}
 </style>
 </head>
@@ -316,7 +310,7 @@ html{overflow-x:clip}
 </section>
 
 <section class="contact" id="contact">
-  <h2 class="surf" aria-label="LET'S SURFACE."><span aria-hidden="true"><i style="--i:0">L</i><i style="--i:1">e</i><i style="--i:2">t</i><i style="--i:3">’</i><i style="--i:4">s</i></span><span aria-hidden="true"><i style="--i:5">S</i><i style="--i:6">U</i><i style="--i:7">R</i><i style="--i:8">F</i><i style="--i:9">A</i><i style="--i:10">C</i><i style="--i:11">E</i><i style="--i:12">.</i></span><b class="deco lead" aria-hidden="true"></b><b class="deco hello" aria-hidden="true"><svg class="turning" viewBox="0 0 120 120"><path id="hello-ring" d="M60 60m-46 0a46 46 0 1 1 92 0a46 46 0 1 1-92 0" fill="none"/><text><textPath href="#hello-ring" textLength="286">SAY HELLO · SAY HELLO · </textPath></text></svg><svg viewBox="0 0 120 120"><path class="up" d="M60 77V44M49.5 54.5 60 44 70.5 54.5"/></svg></b><svg class="deco wave" viewBox="0 0 600 30" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="wave-tone" gradientUnits="userSpaceOnUse" x1="0" x2="600"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".22" stop-color="#ffe08a"/><stop offset=".5" stop-color="#fff"/><stop offset=".78" stop-color="#ffe08a"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient></defs><g class="clip"><path d="M0 15 C17 3 33 3 50 15 S83 27 100 15 C117 3 133 3 150 15 S183 27 200 15 C217 3 233 3 250 15 S283 27 300 15 C317 3 333 3 350 15 S383 27 400 15 C417 3 433 3 450 15 S483 27 500 15 C517 3 533 3 550 15 S583 27 600 15 C617 3 633 3 650 15 S683 27 700 15"/></g></svg></h2>
+  <h2 class="surf" aria-label="LET'S SURFACE."><span aria-hidden="true"><i style="--i:0">L</i><i style="--i:1">e</i><i style="--i:2">t</i><i style="--i:3">’</i><i style="--i:4">s</i></span><span aria-hidden="true"><i style="--i:5">S</i><i style="--i:6">U</i><i style="--i:7">R</i><i style="--i:8">F</i><i style="--i:9">A</i><i style="--i:10">C</i><i style="--i:11">E</i><i style="--i:12">.</i></span><b class="deco lead" aria-hidden="true"></b><b class="deco hello" aria-hidden="true"><svg class="turning" viewBox="0 0 120 120"><path id="hello-ring" d="M60 60m-46 0a46 46 0 1 1 92 0a46 46 0 1 1-92 0" fill="none"/><text><textPath href="#hello-ring" textLength="286">SAY HELLO · SAY HELLO · </textPath></text></svg><svg viewBox="0 0 120 120"><path class="up" d="M60 77V44M49.5 54.5 60 44 70.5 54.5"/></svg></b></h2>
   <div class="links rv">
     <div class="row">
       <small>EMAIL</small>
