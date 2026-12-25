@@ -9,17 +9,20 @@
 <meta property="og:description" content="UX/UI · 그래픽 · 3D 모션 디자이너 권민규">
 <meta property="og:image" content="https://lianms9270-afk.github.io/minkyu_portpolio/assets/og/kwon-mingyu-portfolio-og2.jpg">
 <link rel="icon" href="favicon.svg">
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/sun-typeface/SUIT@2/fonts/variable/woff2/SUIT-Variable.css">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400..900;1,400..900&display=swap">
 <style>
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
 :root{--ink:#eafcff;--dim:rgba(234,252,255,.72);--mute:rgba(234,252,255,.48);--line:rgba(234,252,255,.18);--aqua:#5ff0e0;--coral:#ff8a4c;--glass:rgba(255,255,255,.07);--pad:clamp(20px,5vw,72px);--ease:cubic-bezier(.16,1,.3,1)}
 html{scroll-behavior:smooth;background:#04202c}
-body{color:var(--ink);font-family:Pretendard,-apple-system,sans-serif;line-height:1.6;word-break:keep-all;overflow-x:hidden}
+body{color:var(--ink);font-family:"Playfair Display","SUIT Variable",sans-serif;font-weight:500;font-variant-numeric:lining-nums;line-height:1.6;word-break:keep-all;overflow-x:hidden}
 a{color:inherit;text-decoration:none}
 button{font:inherit;color:inherit;cursor:pointer}
 :focus-visible{outline:2px solid var(--aqua);outline-offset:3px}
 
-#scene{position:fixed;inset:0;width:100%;height:100lvh;z-index:-1;display:block;background:url(assets/video/frames/frame-001.jpg) center/cover}
+#scene{position:fixed;inset:0;width:100%;height:100lvh;z-index:-1;display:block;opacity:0;transition:opacity .9s ease}
+.scene-on #scene{opacity:1}
+body::before{content:'';position:fixed;inset:0;z-index:-2;height:100lvh;background:linear-gradient(#5f9fd4 0,#a9d3ee 30%,#d9eef8 41%,#3f9fcd 43%,#1579ad 68%,#0a5a85 100%)}
 
 nav{position:fixed;inset:14px var(--pad) auto;z-index:10;display:flex;justify-content:space-between;align-items:center;padding:10px 12px 10px 22px;border-radius:100px;background:rgba(4,32,44,.34);border:1px solid var(--line);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px)}
 nav b{letter-spacing:.14em;font-size:13px}
@@ -29,9 +32,11 @@ nav a.l:hover,nav a.l.on{background:var(--ink);color:#05313f}
 
 .gauge{position:fixed;left:22px;top:50%;height:220px;width:1px;background:var(--line);transform:translateY(-50%);z-index:5}
 .gauge i{position:absolute;left:-3px;top:0;width:7px;height:7px;border-radius:50%;background:var(--aqua);box-shadow:0 0 12px var(--aqua)}
-.gauge span{position:absolute;left:-8px;top:calc(100% + 12px);font:600 10px/1 ui-monospace,monospace;letter-spacing:.1em;color:var(--mute);white-space:nowrap}
+.gauge span{position:absolute;left:-8px;top:calc(100% + 12px);font:600 10px/1 "Playfair Display",serif;letter-spacing:.1em;color:var(--mute);white-space:nowrap}
 
-.hero{height:100svh;min-height:560px;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;text-align:center;padding:64px var(--pad) 40px;background:radial-gradient(46% 24% at 50% 84%,rgba(1,22,34,.55),transparent 100%)}
+.hero{height:100svh;min-height:560px;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;text-align:center;padding:64px var(--pad) 40px;position:relative;isolation:isolate}
+/* a soft pool of shade behind the name; it reaches past the section so it is never cut off, and thins out gradually */
+.hero::before{content:'';position:absolute;left:0;right:0;top:53%;height:60%;z-index:-1;pointer-events:none;background:radial-gradient(50% 50% at 50% 50%,rgba(1,22,34,.4),rgba(1,22,34,.37) 14%,rgba(1,22,34,.3) 28%,rgba(1,22,34,.215) 42%,rgba(1,22,34,.135) 56%,rgba(1,22,34,.07) 70%,rgba(1,22,34,.027) 83%,rgba(1,22,34,.007) 93%,rgba(1,22,34,0) 100%)}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 .logo{margin:auto 0;width:min(620px,92vw,82svh);filter:drop-shadow(0 8px 24px rgba(0,25,40,.4))}
 .word{position:relative;aspect-ratio:1056.44/365.33}
@@ -53,19 +58,40 @@ nav a.l:hover,nav a.l.on{background:var(--ink);color:#05313f}
 @keyframes drip{0%{transform:scaleY(0);transform-origin:top}50%{transform:scaleY(1);transform-origin:top}51%{transform-origin:bottom}100%{transform:scaleY(0);transform-origin:bottom}}
 
 .intro{min-height:90vh;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;padding:0 var(--pad)}
-.intro h2{font-size:clamp(30px,5.4vw,76px);line-height:1.22;letter-spacing:-.04em;font-weight:800;text-shadow:0 4px 30px rgba(0,20,30,.55)}
-.intro em{font-style:normal;color:var(--aqua)}
-.intro p{margin-top:24px;color:var(--dim);max-width:34em;text-shadow:0 1px 8px rgba(0,20,30,.8)}
+.intro .meta,.intro .foot{width:min(880px,100%);display:flex;justify-content:space-between;gap:24px;text-align:left;text-shadow:0 1px 8px rgba(0,20,30,.7)}
+.intro .meta{padding-bottom:14px;border-bottom:1px solid rgba(234,252,255,.45);font-family:"Playfair Display",serif;font-style:italic;font-size:clamp(13px,1.3vw,17px);letter-spacing:.02em}
+.intro h2{width:min(880px,100%);margin:clamp(20px,4vh,44px) 0;font-family:"Playfair Display","SUIT Variable",sans-serif;font-weight:300;font-size:clamp(54px,8.8vw,132px);line-height:1.1;letter-spacing:-.05em;text-align:left;text-shadow:0 4px 30px rgba(0,25,40,.45)}
+.intro h2 .ln{display:flex;align-items:baseline;gap:.08em;white-space:nowrap}
+.intro h2 .sm{font-size:.33em;line-height:1.7;letter-spacing:-.02em}
+.intro h2 .end{justify-content:flex-end}
+.intro h2 em{font-style:normal;font-weight:800}
+.intro h2 .move em{color:var(--aqua)}
+.intro h2 i{font-style:normal;font-size:.4em;letter-spacing:-.02em}
+.intro h2 .en{align-self:center;display:flex;align-items:center;gap:16px;font-family:"Playfair Display",serif;font-style:italic;font-weight:400;font-size:.24em;letter-spacing:.01em;color:var(--aqua)}
+.intro h2 .en::before{content:'';width:clamp(28px,11vw,170px);height:1px;background:currentColor;opacity:.7}
+.intro h2 .move .en{margin-left:auto}
+.intro h2 .tale .en{margin-right:auto;flex-direction:row-reverse;color:var(--ink)}
+.intro .foot{align-items:flex-start;padding-top:18px;border-top:1px solid rgba(234,252,255,.45)}
+.intro .foot span{font-size:11px;font-weight:700;letter-spacing:.3em;text-transform:uppercase;padding-top:6px}
+.intro .foot p{max-width:30em;color:var(--ink);font-size:15px;line-height:1.85}
+.js .intro h2.rv{opacity:1;transform:none;transition:none}
+.js .intro h2 .ln{opacity:0;transform:translateY(.45em);letter-spacing:.08em;transition:opacity .9s ease,transform 1.2s var(--ease),letter-spacing 1.7s var(--ease)}
+.js .intro h2.in .ln{opacity:1;transform:none;letter-spacing:-.05em}
+.js .intro h2.in .ln:nth-child(2){transition-delay:.14s}
+.js .intro h2.in .ln:nth-child(3){transition-delay:.28s}
+.js .intro h2.in .ln:nth-child(4){transition-delay:.42s}
+@media (min-width:861px){.intro .meta,.intro h2,.intro .foot{width:min(880px,72%)}}
+@media (max-width:640px){.intro h2 .en{display:none}.intro .foot{flex-direction:column;gap:10px}.intro .meta{font-size:12px}}
 
 .ticker{overflow:hidden;border-block:1px solid var(--line);padding:18px 0;transform:rotate(-2deg) scale(1.04)}
 .ticker div{display:flex;width:max-content;animation:run 28s linear infinite;font-weight:800;font-size:clamp(22px,3vw,40px);letter-spacing:.02em}
-.ticker span{padding-right:40px;white-space:nowrap;color:transparent;-webkit-text-stroke:1px var(--dim)}
-.ticker span:nth-child(odd){color:var(--ink);-webkit-text-stroke:0}
+.ticker span{padding-right:40px;white-space:nowrap;color:#fff;filter:url(#outline)}
+.ticker span:nth-child(odd){color:var(--ink);filter:none}
 @keyframes run{to{transform:translateX(-50%)}}
 
 .sec{padding:140px var(--pad);max-width:1360px;margin:0 auto}
 .head{display:flex;align-items:baseline;gap:18px;margin-bottom:80px;border-bottom:1px solid var(--line);padding-bottom:18px}
-.head small{font:700 12px ui-monospace,monospace;color:var(--aqua)}
+.head small{font:700 12px "Playfair Display",serif;color:var(--aqua)}
 .head h2{font-size:clamp(32px,5vw,64px);letter-spacing:-.04em;line-height:1.1}
 
 .project{display:grid;grid-template-columns:1.25fr 1fr;gap:clamp(28px,5vw,80px);align-items:center;margin-bottom:150px;--c:#5ff0e0}
@@ -93,24 +119,39 @@ nav a.l:hover,nav a.l.on{background:var(--ink);color:#05313f}
 .screen video{display:block;width:100%;aspect-ratio:16/9;background:#000}
 
 .contact{min-height:100svh;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;padding:120px var(--pad) 40px}
-.contact{justify-content:flex-start;padding-top:max(112px,17svh)}
-.contact h2{margin-bottom:26svh;font-family:"Pretendard Variable",Pretendard,sans-serif;font-size:clamp(40px,7.2vw,104px);line-height:1.08;letter-spacing:-.035em;font-weight:800;text-shadow:0 3px 26px rgba(150,40,60,.4)}
-.links{display:flex;flex-wrap:wrap;justify-content:center;gap:14px;margin-top:48px}
-.links .btn{background:rgba(4,32,44,.55);backdrop-filter:blur(12px);letter-spacing:0;font-size:15px}
-.links .btn:hover{background:var(--ink)}
+.contact{justify-content:flex-start;padding-top:max(104px,calc(42svh - clamp(56px,10.2vw,148px) * 1.5))}
+.contact h2{margin-bottom:27svh;font-family:"Playfair Display",serif;font-size:clamp(56px,10.2vw,148px);line-height:.98;letter-spacing:-.02em;font-weight:900;text-align:left;text-shadow:0 5px 34px rgba(150,40,60,.4)}
+/* contact details as two ruled rows */
+.links{display:flex;flex-direction:column;width:min(540px,100%);padding:6px 30px;border-radius:22px;background:rgba(6,44,56,.36);backdrop-filter:blur(16px) saturate(1.2);border:1px solid rgba(255,255,255,.2);color:#fff;text-align:left}
+.links .row{display:grid;grid-template-columns:74px 1fr auto;align-items:center;gap:8px;padding:17px 2px;min-height:66px}
+.links .row+.row{border-top:1px solid rgba(255,255,255,.3)}
+.links small{font-size:10px;letter-spacing:.24em;font-weight:700;opacity:.75}
+.links b,.links .row>a{font-size:20px;font-weight:700;overflow-wrap:anywhere}
+.links .row>a:hover{text-decoration:underline;text-underline-offset:5px}
+.links span{font-size:18px;transition:translate .3s var(--ease)}
+.links a.row:hover span{translate:4px -4px}
+.links button{border:0;border-radius:100px;padding:8px 16px;background:#fff;color:#08404f;font:700 12px inherit;font-family:inherit;cursor:pointer;white-space:nowrap}
+.contact footer{margin-top:56px}
 footer{margin-top:90px;font-size:11px;letter-spacing:.2em;color:var(--dim)}
 .contact footer{color:#fff;text-shadow:0 1px 3px rgba(3,58,68,.9),0 0 14px rgba(3,58,68,.7)}
 
 .surf span{display:block}
+.surf span:first-child{font-style:italic;font-weight:400;font-size:.56em;letter-spacing:.01em;padding-left:.12em;margin-bottom:-.04em}
 .surf i{display:inline-block;font-style:normal;white-space:pre}
 .js .surf i{opacity:0}
 .js .surf.go i{animation:surface 1.15s cubic-bezier(.22,.7,.2,1) calc(var(--i)*.065s) both,swell 3.8s ease-in-out calc(1.3s + var(--i)*.16s) infinite}
 @keyframes surface{0%{opacity:0;transform:translateY(.75em) rotate(9deg);filter:blur(8px)}62%{opacity:1;transform:translateY(-.1em) rotate(-2.5deg);filter:blur(0)}100%{opacity:1;transform:none}}
 @keyframes swell{0%,100%{translate:0 0}50%{translate:0 -.06em}}
+.contact{overflow-x:clip}
+.contact h2{position:relative}
+.surf canvas{position:absolute;pointer-events:none;opacity:0}
+.surf.glitching canvas{opacity:1}
+.surf.glitching i{color:transparent}
 @media (prefers-reduced-motion:reduce){.js .surf i,.js .surf.go i{opacity:1;animation:none}}
 .js .rv{opacity:0;transform:translateY(50px);transition:opacity .8s ease,transform 1s var(--ease)}
 .js .rv.in{opacity:1;transform:none}
 
+@media (max-width:480px){.links{padding:4px 18px}.links .row{grid-template-columns:52px 1fr auto}.links b,.links .row>a{font-size:16px}}
 @media(max-width:860px){
   .gauge{display:none}
   .project{grid-template-columns:1fr;margin-bottom:100px}
@@ -164,10 +205,17 @@ html{overflow-x:clip}
 
 <main>
 <section class="intro" id="about">
-  <h2 class="rv">멈춰 있는 화면에<br><em>움직임과 이야기</em>를<br>불어넣습니다.</h2>
-  <p class="rv">3D 모션그래픽과 그래픽 디자인까지. 타이밍과 리듬을 설계해 메시지가 살아 움직이게 만드는 모션그래픽 디자이너 권민규입니다.</p>
+  <div class="meta rv"><span>Motion Graphic Designer</span><span>Kwon Min Kyu — Seoul</span></div>
+  <h2 class="rv" aria-label="멈춰 있는 화면에 움직임과 이야기를 불어넣습니다.">
+    <span class="ln sm" aria-hidden="true">멈춰 있는 화면에</span>
+    <span class="ln move" aria-hidden="true"><em>움직임</em><i>과</i><span class="en">Motion</span></span>
+    <span class="ln tale end" aria-hidden="true"><span class="en">Story</span><em>이야기</em><i>를</i></span>
+    <span class="ln sm end" aria-hidden="true">불어넣습니다.</span>
+  </h2>
+  <div class="foot rv"><span>Timing · Rhythm · Message</span><p>3D 모션그래픽과 그래픽 디자인까지. 타이밍과 리듬을 설계해 메시지가 살아 움직이게 만드는 모션그래픽 디자이너 권민규입니다.</p></div>
 </section>
 
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><filter id="outline" x="-5%" y="-15%" width="110%" height="130%"><feMorphology in="SourceAlpha" operator="dilate" radius="1" result="fat"/><feComposite in="fat" in2="SourceAlpha" operator="out" result="ring"/><feFlood flood-color="#eafcff" flood-opacity=".82"/><feComposite in2="ring" operator="in"/></filter></svg>
 <div class="ticker" aria-hidden="true"><div>
   <span>GRAPHIC DESIGN</span><span>UX RESEARCH</span><span>UI SYSTEM</span><span>3D MOTION GRAPHIC</span>
   <span>GRAPHIC DESIGN</span><span>UX RESEARCH</span><span>UI SYSTEM</span><span>3D MOTION GRAPHIC</span>
@@ -224,11 +272,18 @@ html{overflow-x:clip}
 </section>
 
 <section class="contact" id="contact">
-  <h2 class="surf" aria-label="LET'S SURFACE."><span aria-hidden="true"><i style="--i:0">L</i><i style="--i:1">E</i><i style="--i:2">T</i><i style="--i:3">'</i><i style="--i:4">S</i></span><span aria-hidden="true"><i style="--i:5">S</i><i style="--i:6">U</i><i style="--i:7">R</i><i style="--i:8">F</i><i style="--i:9">A</i><i style="--i:10">C</i><i style="--i:11">E</i><i style="--i:12">.</i></span></h2>
+  <h2 class="surf" aria-label="LET'S SURFACE."><span aria-hidden="true"><i style="--i:0">L</i><i style="--i:1">e</i><i style="--i:2">t</i><i style="--i:3">’</i><i style="--i:4">s</i></span><span aria-hidden="true"><i style="--i:5">S</i><i style="--i:6">U</i><i style="--i:7">R</i><i style="--i:8">F</i><i style="--i:9">A</i><i style="--i:10">C</i><i style="--i:11">E</i><i style="--i:12">.</i></span></h2>
   <div class="links rv">
-    <a class="btn" href="mailto:lianms92@naver.com">lianms92@naver.com ↗</a>
-    <a class="btn" href="tel:01071396302">010-7139-6302 ↗</a>
-    <button class="btn" id="copy" type="button">이메일 복사</button>
+    <div class="row">
+      <small>EMAIL</small>
+      <a href="mailto:lianms92@naver.com">lianms92@naver.com</a>
+      <button id="copy" type="button">복사</button>
+    </div>
+    <a class="row" href="tel:01071396302">
+      <small>PHONE</small>
+      <b>010-7139-6302</b>
+      <span aria-hidden="true">↗</span>
+    </a>
   </div>
   <footer>© 2026 KWON MIN KYU · SEOUL</footer>
 </section>
@@ -264,9 +319,9 @@ document.querySelectorAll('.stage').forEach(stage => {
 
 document.getElementById('copy').addEventListener('click', async e => {
   const b = e.currentTarget;
-  try { await navigator.clipboard.writeText('lianms92@naver.com'); b.textContent = '복사했습니다 ✓'; }
-  catch { b.textContent = '복사 실패 — 직접 선택해 주세요'; }
-  setTimeout(() => b.textContent = '이메일 복사', 2000);
+  try { await navigator.clipboard.writeText('lianms92@naver.com'); b.textContent = '복사됨 ✓'; }
+  catch { b.textContent = '직접 선택해 주세요'; }
+  setTimeout(() => b.textContent = '복사', 2000);
 });
 
 const screen = document.querySelector('.screen'), dot = document.querySelector('.gauge i'), depth = document.querySelector('.gauge span');
@@ -1125,7 +1180,7 @@ function start() {
     boards.forEach((g, n) => {
       const { x, z, hx, hz } = g.userData, len = Math.hypot(hx, hz), fx = hx / len, fz = hz / len;
       const glide = Math.sin(t * .2 + n * 1.7) * .45;
-      const spread = Math.min(1.2, camera.aspect / 1.52), size = Math.min(1, Math.max(.58, .3 + camera.aspect * .62));
+      const aside2 = Math.min(1, Math.max(0, (camera.position.y - 4) / 13)), spread = Math.min(1.2, camera.aspect / 1.52) * (1 + .7 * aside2), size = Math.min(1, Math.max(.58, .3 + camera.aspect * .62));
       const big = g.userData.big;
       g.scale.set(1.3 * size * big, size, 1.07 * size * big);
       const bx = x * spread + fx * glide, bz = z + fz * glide;
@@ -1159,6 +1214,7 @@ function start() {
   let count = 0, since = 0;
   renderer.setAnimationLoop(now => {
     frame(now);
+    document.documentElement.classList.add('scene-on');
     if (!since || document.hidden) { since = now; count = 0; return; }
     if (++count < 90) return;
     if ((now - since) / count > 22 && quality > .55) { quality *= .82; layout(); }
@@ -1167,6 +1223,117 @@ function start() {
   if (still) addEventListener('scroll', () => frame(performance.now()), { passive: true });
   window.__frame = frame;
 }
+</script>
+<script>
+/* sunset glitch: the title is redrawn through a small shader for a moment every few seconds */
+(() => {
+  const head = document.querySelector('.surf');
+  if (!head || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const letters = [...head.querySelectorAll('i')], view = document.createElement('canvas'), art = document.createElement('canvas');
+  const gl = view.getContext('webgl', { premultipliedAlpha: true, antialias: false }), pen = art.getContext('2d');
+  if (!gl || !pen) return;
+  view.setAttribute('aria-hidden', 'true');
+
+  const vert = 'attribute vec2 a; varying vec2 v; void main(){ v=vec2(a.x*.5+.5,.5-a.y*.5); gl_Position=vec4(a,0.,1.); }';
+  const frag = `
+    precision highp float;
+    uniform sampler2D tex; uniform float amp, time, em, dpr, power; varying vec2 v;
+    float rnd(vec2 p){ return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453); }
+    float noise(vec2 p){
+      vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f);
+      return mix(mix(rnd(i),rnd(i+vec2(1.,0.)),f.x), mix(rnd(i+vec2(0.,1.)),rnd(i+vec2(1.,1.)),f.x), f.y);
+    }
+    float A(vec2 p){ return texture2D(tex,p).a; }
+    vec4 over(vec4 under, vec3 c, float a){ return vec4(c*a,a) + under*(1.-a); }
+    void main(){
+      /* sunset gold and purple; no scanlines or gaps, so no lines cut through the letters */
+      vec3 cream=vec3(.918,.988,1.), gold=vec3(1.,.73,.25), violet=vec3(.66,.28,.88), deep=vec3(.34,.10,.58);
+      float on=smoothstep(0.,.25,amp), beat=floor(time*13.);
+      float size=em*mix(.55,1.,step(.4,v.y))*power;
+      /* a few broad slices whose edges melt into each other */
+      float y=v.y*7.+rnd(vec2(beat,3.)), row=floor(y), mixer=smoothstep(.78,1.,fract(y));
+      float a1=(rnd(vec2(row,beat))-.5)*step(.25,rnd(vec2(row,beat+7.)));
+      float a2=(rnd(vec2(row+1.,beat))-.5)*step(.25,rnd(vec2(row+1.,beat+7.)));
+      float r=mix(a1,a2,mixer);
+      vec2 p=v+vec2(r*amp*size*.62, 0.);
+      vec2 d=vec2(amp*size*(.085+.05*abs(r)),0.);
+
+      vec4 col=vec4(0.);
+      float best=0.;
+      for(int i=1;i<=18;i++){
+        float k=float(i)/18.;
+        best=max(best, A(p-vec2(sign(r)*k*size*.34,0.))*(1.-k));
+      }
+      col=over(col, violet, best*.7*on);
+      col=over(col,deep,  A(p-d*1.8)*.7*on);
+      col=over(col,violet,A(p-d)*.9*on);
+      col=over(col,gold,  A(p+d)*.8*on);
+      float tint=smoothstep(.14,.4,abs(r))*on;
+      col=over(col, mix(cream, mix(gold,violet,smoothstep(-.1,.1,r)), tint*.3), A(p));
+      gl_FragColor=col;
+    }`;
+  const prog = gl.createProgram();
+  for (const [type, src] of [[gl.VERTEX_SHADER, vert], [gl.FRAGMENT_SHADER, frag]]) {
+    const sh = gl.createShader(type);
+    gl.shaderSource(sh, src);
+    gl.compileShader(sh);
+    if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) { console.error(gl.getShaderInfoLog(sh)); return; }
+    gl.attachShader(prog, sh);
+  }
+  gl.linkProgram(prog);
+  gl.useProgram(prog);
+  gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+  const at = gl.getAttribLocation(prog, 'a');
+  gl.enableVertexAttribArray(at);
+  gl.vertexAttribPointer(at, 2, gl.FLOAT, false, 0, 0);
+  gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
+  for (const [k, val] of [['WRAP_S', 'CLAMP_TO_EDGE'], ['WRAP_T', 'CLAMP_TO_EDGE'], ['MIN_FILTER', 'LINEAR'], ['MAG_FILTER', 'LINEAR']])
+    gl.texParameteri(gl.TEXTURE_2D, gl['TEXTURE_' + k], gl[val]);
+  const U = n => gl.getUniformLocation(prog, n), uAmp = U('amp'), uTime = U('time'), uPower = U('power'), uEm = U('em'), uDpr = U('dpr');
+  head.append(view);
+
+  function draw(amp, time) {
+    const box = head.getBoundingClientRect(), em = parseFloat(getComputedStyle(head).fontSize);
+    const dpr = Math.min(2, devicePixelRatio || 1), padX = em * .5, padY = em * .2;
+    const w = box.width + padX * 2, h = box.height + padY * 2, W = Math.round(w * dpr), H = Math.round(h * dpr);
+    if (art.width !== W || art.height !== H) {
+      art.width = view.width = W; art.height = view.height = H;
+      Object.assign(view.style, { left: -padX + 'px', top: -padY + 'px', width: w + 'px', height: h + 'px' });
+    }
+    pen.setTransform(dpr, 0, 0, dpr, 0, 0);
+    pen.clearRect(0, 0, w, h);
+    pen.fillStyle = '#fff';
+    for (const el of letters) {
+      const css = getComputedStyle(el), r = el.getBoundingClientRect();
+      pen.font = css.fontStyle + ' ' + css.fontWeight + ' ' + css.fontSize + ' ' + css.fontFamily;
+      const m = pen.measureText(el.textContent);
+      const base = (r.height - m.fontBoundingBoxAscent - m.fontBoundingBoxDescent) / 2 + m.fontBoundingBoxAscent;
+      pen.fillText(el.textContent, r.left - box.left + padX, r.top - box.top + padY + base);
+    }
+    gl.viewport(0, 0, W, H);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, art);
+    gl.uniform1f(uAmp, amp);
+    gl.uniform1f(uTime, time);
+    gl.uniform1f(uPower, .37);
+    gl.uniform1f(uEm, em / w);
+    gl.uniform1f(uDpr, dpr);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+  }
+
+  let since = 0;
+  const EVERY = 4500, LAST = 420;
+  function frame(now) {
+    requestAnimationFrame(frame);
+    if (!head.classList.contains('go')) { since = 0; head.classList.remove('glitching'); return; }
+    since = since || now;
+    const age = now - since - 1900, t = age % EVERY, b = age >= 0 && t < LAST;
+    /* one short burst that fades straight out */
+    if (b) draw(Math.min(1, t / 50, (LAST - t) / 220) * (.75 + .25 * Math.abs(Math.sin(Math.floor(now / 62) * 2.4))), (now / 1000) % 100);
+    head.classList.toggle('glitching', b);
+  }
+  document.fonts.ready.then(() => requestAnimationFrame(frame));
+})();
 </script>
 </body>
 </html>
