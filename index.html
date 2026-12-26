@@ -204,6 +204,10 @@ html{overflow-x:clip}
 .surf.go .lead{transform:scaleX(1);transition-delay:.9s}
 .surf.go .hello{opacity:1;scale:1;transition-delay:1.55s}
 @media (max-width:640px){.surf .hello{display:none}.surf .lead{right:.1em}}
+/* ---------- open water between the film and the cases: the whale swims past here ---------- */
+.deep{height:150svh;pointer-events:none}
+.no-gl .deep{display:none}
+@media (prefers-reduced-motion:reduce){.deep{display:none}}
 </style>
 </head>
 <body>
@@ -265,6 +269,8 @@ html{overflow-x:clip}
     <video controls playsinline preload="metadata" poster="assets/video/video-poster.webp" src="assets/video/video-01.mp4"></video>
   </div></div>
 </section>
+
+<div class="deep" id="deep" aria-hidden="true"></div>
 
 <section class="sec" id="work">
   <div class="head rv"><small>02</small><h2>UX/UI DESIGN</h2></div>
@@ -404,7 +410,7 @@ function start() {
   const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
   let quality = 1;
-  const ratio = () => Math.min(devicePixelRatio * 1.25, 2, Math.sqrt(4.2e6 / (innerWidth * innerHeight))) * quality;
+  const ratio = () => Math.min(devicePixelRatio * 1.25, 2, Math.sqrt(4.2e6 / (innerWidth * innerHeight)));
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(42, 1, 0.1, 400);
   const time = { value: 0 };
@@ -813,7 +819,9 @@ function start() {
       ocean.visible = sky.visible = true;
       bubbles.visible = shown;
     }
+    if (whale.visible) bubbles.visible = false;
     composer.render();
+    if (whale.visible) drawWhale();
   }
 
   const hemi = new THREE.HemisphereLight(0xdffaff, 0x07536a, 1.7), glossy = [];
@@ -1133,22 +1141,100 @@ function start() {
   scene.add(bubbles);
   let lift = 0, rush = 0, last = scrollY;
 
+  /* the whale: a film with its colour in the upper half and its transparency in the lower half, laid over the water */
+  const film = document.createElement('video');
+  film.muted = film.playsInline = true;
+  film.preload = 'none';
+  film.src = 'assets/video/whale.mp4';
+  const filmMap = new THREE.VideoTexture(film);
+  filmMap.generateMipmaps = false;
+  filmMap.minFilter = filmMap.magFilter = THREE.LinearFilter;
+  const swim = { uMap: { value: filmMap }, uBox: { value: new THREE.Vector4(1, 1, 0, 0) }, uSoft: { value: 0 }, uShow: { value: 0 }, uNear: { value: 0 }, uDeep: sea.uDeep, uScat: sea.uScat };
+  const whale = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
+    uniforms: swim, transparent: true, depthWrite: false, depthTest: false,
+    blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
+    vertexShader: 'varying vec2 vUv; void main(){ vUv=uv; gl_Position=vec4(position.xy,0.,1.); }',
+    fragmentShader: [
+      'uniform sampler2D uMap; uniform vec4 uBox; uniform float uSoft, uNear, uShow; uniform vec3 uDeep, uScat; varying vec2 vUv;',
+      'void main(){',
+      '  vec2 p=vUv*uBox.xy+uBox.zw;',
+      '  if(p.x<0.||p.x>1.||p.y<0.||p.y>1.) discard;',
+      '  float y=clamp(p.y,.002,.998)*.5;',
+      '  float a=smoothstep(.03,.97,texture2D(uMap,vec2(p.x,y)).g);',
+      '  if(a<=0.) discard;',
+      '  vec3 c=pow(clamp(texture2D(uMap,vec2(p.x,y+.5)).rgb/max(a,.08),0.,1.),vec3(2.2));',
+      /* far off it is a shape in the blue; it gains colour and contrast as it comes up to the glass */
+      '  c=mix(uDeep*.6+uScat*.35, c*vec3(.92,1.12,1.16)*1.25, mix(.45,.97,uNear));',
+      '  a*=uShow*mix(.7,1.,uNear)*mix(1.,smoothstep(0.,.14,p.y)*smoothstep(1.,.86,p.y),uSoft);',
+      '  gl_FragColor=vec4(pow(c,vec3(.4545))*a,a);',
+      '}'].join('\n')
+  }));
+  whale.frustumCulled = whale.visible = false;
+  const glass = new THREE.Scene(), front = new THREE.Points(bubbleGeo, bubbles.material.clone());
+  front.material.uniforms = bub;
+  front.material.fragmentShader = front.material.fragmentShader.replace('vec4(col,', 'vec4(pow(col,vec3(.4545)),');
+  front.frustumCulled = false;
+  whale.renderOrder = 1;
+  front.renderOrder = 2;
+  glass.add(whale, front);
+  function drawWhale() {
+    bub.uScale.value *= full.y / buf.y;
+    renderer.autoClear = false;
+    renderer.render(glass, camera);
+    renderer.autoClear = true;
+  }
+  let swimming = false, pace = 1;
+  const deep = document.getElementById('deep'), reel = document.querySelector('.screen-wrap');
+  film.addEventListener('ended', () => { swimming = false; });
+  /* it comes out of the haze when the lower edge of the film nears the top of the screen, keeps up with the scroll, and swims on by itself when the scroll stops */
+  function swimBy() {
+    if (still) return;
+    const h = innerHeight, from = reel.offsetTop + reel.offsetHeight - h * .36, part = Math.min(1, Math.max(0, (smooth - from) / (deep.offsetTop + h * .8 - from)));
+    if (film.preload === 'none' && smooth > h * .4) { film.preload = 'auto'; film.load(); }
+    const under = camera.position.y < -1.5;
+    if (swimming && !under) { swimming = false; film.pause(); }
+    if (!swimming && under && ready && part > 0 && part < .9) {
+      swimming = true; ready = false; pace = 1;
+      film.currentTime = start0;
+      film.play().catch(() => { swimming = false; });
+    }
+    if (!swimming && (part === 0 || part === 1 || !under)) ready = true;
+    whale.visible = swimming && film.readyState > 1;
+    if (!swimming) return;
+    const length = film.duration || 12, gap = start0 + part * (length - start0) - film.currentTime;
+    pace += (Math.min(2.5, Math.max(.8, 1 + gap * .45)) - pace) * .06;
+    const rate = Math.round(pace * 10) / 10;
+    if (film.playbackRate !== rate) film.playbackRate = rate;
+    const n = Math.min(1, film.currentTime / length / .6);
+    swim.uNear.value = n * n * (3 - 2 * n);
+    swim.uShow.value = Math.min(1, Math.max(0, (film.currentTime - start0) / .7));
+  }
+  let ready = true;
+
   /* scroll story: surface > top view > dive > deep > resurface at sunset */
   const C = h => new THREE.Color(h);
   const top = id => document.getElementById(id).offsetTop;
-  let keys = [], narrow = false;
+  let keys = [], narrow = false, start0 = 2.8;
   function layout() {
     const w = innerWidth, h = canvas.clientHeight;
+    /* a slow machine only gets coarser water (quality); the canvas, and the whale drawn on it, stay sharp */
     renderer.setPixelRatio(ratio());
     renderer.setSize(w, h, false);
-    composer.setPixelRatio(ratio());
+    composer.setPixelRatio(ratio() * quality);
     composer.setSize(w, h);
-    renderer.getDrawingBufferSize(buf);
+    renderer.getDrawingBufferSize(full);
+    buf.set(Math.floor(w * ratio() * quality), Math.floor(h * ratio() * quality));
     sea.uRes.value.copy(buf);
     reflection.setSize(Math.ceil(buf.x / 2), Math.ceil(buf.y / 2));
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
     narrow = camera.aspect < 1;
+    /* fill the screen, left edges together so it always leaves through the left side; upright screens show a wider slice */
+    const wide = Math.max(w, Math.min(h * 16 / 9, w * 1.6)), high = wide * 9 / 16;
+    swim.uBox.value.set(w / wide, h / high, 0, .5 - h / high / 2);
+    swim.uSoft.value = high < h - 1 ? 1 : 0;
+    /* seconds into the film at which the whale is inside the picture; a narrower slice shows it later */
+    start0 = Math.max(2.8, 2 + (.7 - w / wide) * 26);
     const pal = o => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, C(v)]));
     const day = pal({ zen: '#0d5596', hor: '#9fd0e4', sun: '#ffe9c4', deep: '#075d8c', scat: '#35c3dc', cloud: '#eef7fa', tint: '#cdeeff' });
     const abyss = pal({ zen: '#0f7d96', hor: '#063a4e', sun: '#62c0d2', deep: '#021a2c', scat: '#0b6a7e', cloud: '#2a5c6a', tint: '#ffffff' });
@@ -1162,7 +1248,7 @@ function start() {
       { at: top('contact'), cam: [0, 2.6, 14], look: [0, 3.1, 0], ...dusk }
     ];
   }
-  const buf = new THREE.Vector2();
+  const buf = new THREE.Vector2(), full = new THREE.Vector2();
   layout();
   addEventListener('resize', layout);
   new ResizeObserver(layout).observe(document.body);
@@ -1231,6 +1317,7 @@ function start() {
     });
 
     bubbles.visible = camera.position.y < 0;
+    swimBy();
     boards.forEach(g => g.visible = camera.position.y > -1.5);
     /* the further you scroll down in one go, the harder the bubbles stream up */
     const dived = Math.max(0, smooth - last);
@@ -1245,13 +1332,16 @@ function start() {
     bub.uScale.value = buf.y / (2 * Math.tan(camera.fov * Math.PI / 360));
     renderScene();
   }
-  let count = 0, since = 0;
+  let count = 0, since = 0, tries = 0;
   renderer.setAnimationLoop(now => {
     frame(now);
     document.documentElement.classList.add('scene-on');
     if (!since || document.hidden) { since = now; count = 0; return; }
     if (++count < 90) return;
-    if ((now - since) / count > 22 && quality > .55) { quality *= .82; layout(); }
+    const pause = (now - since) / count;
+    if (pause > 22 && quality > .56) { quality *= .82; layout(); }
+    /* a busy moment or a window in the background is not a slow machine: try the full picture again, a few times */
+    else if (pause < 17.5 && quality < 1 && tries < 3) { tries++; quality = Math.min(1, quality / .82); layout(); }
     since = now; count = 0;
   });
   if (still) addEventListener('scroll', () => frame(performance.now()), { passive: true });
