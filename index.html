@@ -216,6 +216,7 @@ html{overflow-x:clip}
 /* ---------- open water between the film and the cases: the whale swims past here ---------- */
 .deep{height:180svh;pointer-events:none}
 .no-gl .deep{display:none}
+@media (pointer:coarse){.logo{filter:none}.hero::before{opacity:.45}nav,.links{-webkit-backdrop-filter:none;backdrop-filter:none}nav{background:rgba(9,58,78,.62)}.links{background:rgba(52,44,62,.55)}}
 @media (prefers-reduced-motion:reduce){.deep{display:none}}
 </style>
 </head>
@@ -417,9 +418,11 @@ try {
 
 function start() {
   const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
-  let quality = 1;
-  const ratio = () => Math.min(devicePixelRatio * 1.25, 2, Math.sqrt(4.2e6 / (innerWidth * innerHeight)));
+  /* phones get a lighter scene: the letters and texts on top stay sharp, the water behind them is drawn a little coarser */
+  const phone = matchMedia('(pointer: coarse)').matches && Math.min(innerWidth, innerHeight) < 700;
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: !phone, powerPreference: 'high-performance' });
+  let quality = phone ? .85 : 1;
+  const ratio = () => Math.min(devicePixelRatio * 1.25, phone ? 1.5 : 2, Math.sqrt(4.2e6 / (innerWidth * innerHeight)));
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(42, 1, 0.1, 400);
   const time = { value: 0 };
@@ -444,7 +447,7 @@ function start() {
   const TILE_A = 67, TILE_B = 11.3, CHOP = .85;
   const swell = spectrum(TILE_A, 3, 24, .14, .5), ripple = spectrum(TILE_B, .3, 2.8, .13, .9);
 
-  const SIZE = innerWidth > 860 ? 512 : 256;
+  const SIZE = phone ? 128 : innerWidth > 860 ? 512 : 256;
   const simScene = new THREE.Scene(), simCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
   const simMat = new THREE.ShaderMaterial({
     glslVersion: THREE.GLSL3,
@@ -467,7 +470,7 @@ function start() {
       t.wrapS = t.wrapT = THREE.RepeatWrapping;
       t.minFilter = THREE.LinearMipmapLinearFilter;
       t.generateMipmaps = true;
-      t.anisotropy = renderer.capabilities.getMaxAnisotropy();
+      t.anisotropy = Math.min(phone ? 4 : 16, renderer.capabilities.getMaxAnisotropy());
     });
     return rt;
   };
@@ -591,15 +594,17 @@ function start() {
   ].join('\n');
 
   /* the water does not follow a board exactly: it runs ahead of the board's slower rocking (uBz) and small waves run up over the rails.
-     lap(): water level at (f along, l across), measured from the plane the board floats on */
+     lap(): water level at (f along, l across), measured from the plane the board floats on.
+     the boards are smaller on a phone, so less water may run over them there */
+  const OVER = phone ? '.04' : '.11', RUN = phone ? '.045' : '.092';
   const LAP = [
     'uniform vec4 uB[4], uBy[4], uBz[4];',
     'float swash(int i, float f, float l, float t){',
     '  float a=float(i)*2.3, p=.5*sin(f*1.15+l*2.3-t*1.25+a)+.5*sin(l*3.1-f*.7-t*.93+a*1.7), q=sin(f*4.3+l*2.2-t*1.7+a)*.5+sin(f*7.1-l*3.+t*1.3)*.3;',
-    '  float c=smoothstep(.12,.95,p); return .092*c*(1.+.30*q)+.007*q;',
+    '  float c=smoothstep(.12,.95,p); return ' + RUN + '*c*(1.+.30*q)+.007*q;',
     '}',
     'float lap(int i, float f, float l, float t){',
-    '  float w=uBz[i].x+f*uBz[i].y+l*uBz[i].z; return .11*tanh(w/.11)+swash(i,f,l,t);',
+    '  float w=uBz[i].x+f*uBz[i].y+l*uBz[i].z; return ' + OVER + '*tanh(w/' + OVER + ')+swash(i,f,l,t);',
     '}'
   ].join('\n');
   const HULL = [
@@ -622,9 +627,10 @@ function start() {
     '}'
   ].join('\n');
 
-  const RINGS = innerWidth > 860 ? 460 : 280, SEG = innerWidth > 860 ? 640 : 400, verts = [], idx = [];
+  /* a phone gets fewer rings, but evenly close ones out to where the boards float: the water has to fit round each hull */
+  const NEAR = 136, RINGS = phone ? 210 : innerWidth > 860 ? 460 : 280, SEG = phone ? 260 : innerWidth > 860 ? 640 : 400, verts = [], idx = [];
   for (let i = 0; i <= RINGS; i++) {
-    const r = .2 * (Math.pow(3000, i / RINGS) - 1);
+    const r = !phone ? .2 * (Math.pow(3000, i / RINGS) - 1) : i < NEAR ? i * .135 : NEAR * .135 * Math.pow(33, (i - NEAR) / (RINGS - NEAR));
     for (let j = 0; j <= SEG; j++) {
       const u = j / SEG * 2 - 1, a = -Math.PI / 2 + Math.PI * (.35 * u + .65 * u * u * u);
       verts.push(Math.cos(a) * r, 0, Math.sin(a) * r);
@@ -643,7 +649,7 @@ function start() {
       'uniform sampler2D uDA,uDB; uniform vec2 uCenter; varying vec3 vPos; varying vec2 vUv;',
       'void main(){',
       '  vec2 q=position.xz+uCenter; float r=length(position.xz), gap=max(r*.031,.02);',
-      '  vec3 d=textureLod(uDA,q/67.,max(0.,log2(gap/(67./256.)))).xyz*(1.-smoothstep(120.,320.,r))*.74*(1.-.58*uEve);',
+      '  vec3 d=textureLod(uDA,q/67.,max(0.,log2(gap/(67./' + (phone ? '128.' : '256.') + ')))).xyz*(1.-smoothstep(120.,320.,r))*.74*(1.-.58*uEve);',
       '  vec3 p=vec3(q.x,0.,q.y)+d; vec2 flatPos=p.xz; p.y+=wake(flatPos).x;',
       '  for(int i=0;i<4;i++){',
       '    vec2 o=flatPos-uB[i].xy, fw=uB[i].zw; float f=dot(o,fw), l=dot(o,vec2(-fw.y,fw.x)), k=uBy[i].w;',
@@ -776,9 +782,10 @@ function start() {
   sky.frustumCulled = false;
   scene.add(sky);
 
-  const composer = new FX.EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 }));
+  const composer = new FX.EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: phone ? 2 : 4 }));
   composer.addPass(new FX.RenderPass(scene, camera));
   const bloom = new FX.UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), .32, .55, 1.05);
+  if (phone) { const size = bloom.setSize; bloom.setSize = (w, h) => size.call(bloom, w / 2, h / 2); }
   composer.addPass(bloom);
   composer.addPass(new FX.OutputPass());
 
@@ -960,8 +967,19 @@ function start() {
   /* the whale: a film with its colour in the upper half and its transparency in the lower half, laid over the water */
   const film = document.createElement('video');
   film.muted = film.playsInline = true;
+  film.setAttribute('muted', '');
+  film.setAttribute('playsinline', '');
+  film.setAttribute('aria-hidden', 'true');
   film.preload = 'none';
-  film.src = 'assets/video/whale.mp4';
+  film.src = phone ? 'assets/video/whale-small.mp4' : 'assets/video/whale.mp4';
+  /* some phones only decode a film that is part of the page */
+  film.style.cssText = 'position:fixed;left:0;top:0;width:2px;height:2px;opacity:.01;pointer-events:none;z-index:-1';
+  if (phone) {
+    document.body.append(film);
+    /* a tap allows the film to play even when the phone saves power */
+    const unlock = () => { if (swimming && !byHand) return; film.play().then(() => { removeEventListener('touchend', unlock); if (!swimming) film.pause(); else byHand = false; }, () => {}); };
+    addEventListener('touchend', unlock, { passive: true });
+  }
   const filmMap = new THREE.VideoTexture(film);
   filmMap.generateMipmaps = false;
   filmMap.minFilter = filmMap.magFilter = THREE.LinearFilter;
@@ -999,7 +1017,7 @@ function start() {
     renderer.render(glass, camera);
     renderer.autoClear = true;
   }
-  let swimming = false, pace = 1;
+  let swimming = false, pace = 1, byHand = false, seen = false, at = 0;
   const deep = document.getElementById('deep'), reel = document.querySelector('.screen-wrap');
   film.addEventListener('ended', () => { swimming = false; });
   /* it comes out of the haze as soon as the film leaves enough open water below it, keeps up with the scroll, and swims on by itself when the scroll stops */
@@ -1007,42 +1025,57 @@ function start() {
     if (still) return;
     const h = innerHeight, from = reel.offsetTop + reel.offsetHeight - h * .85, part = Math.min(1, Math.max(0, (scrollY - from) / (deep.offsetTop + h * .8 - from)));
     if (!duskAsked && smooth > h * .5) askDusk();
-    if (film.preload === 'none' && smooth > h * .4) { film.preload = 'auto'; film.load(); }
+    if (film.preload === 'none' && scrollY > h * (phone ? .05 : .4)) { film.preload = 'auto'; film.load(); }
     const under = camera.position.y < -1.5;
     if (swimming && !under) { swimming = false; film.pause(); }
-    if (!swimming && under && ready && part > 0 && part < .9) {
+    if (!swimming && under && ready && part > 0 && part < (phone ? 1 : .9)) {
       swimming = true; ready = false; pace = 1 + part * 4; swim.uShow.value = 0;
-      film.currentTime = start0 + Math.min(1.6, part * 5);
-      film.play().catch(() => { swimming = false; });
+      film.currentTime = at = start0 + Math.min(1.6, part * 5);
+      byHand = false;
+      /* a phone that saves power refuses to play films by itself: then the page turns the pictures one by one */
+      film.play().catch(e => { if (e.name === 'NotAllowedError') byHand = true; else if (e.name !== 'AbortError') swimming = false; });
     }
     if (!swimming && (part === 0 || part === 1 || !under)) ready = true;
-    whale.visible = swimming && film.readyState > 1;
+    seen = swimming && (film.readyState > 1 || (byHand && seen));
+    whale.visible = seen;
     if (!swimming) return;
     const length = film.duration || 12, gap = start0 + part * (length - start0) - film.currentTime;
-    pace += (Math.min(4, Math.max(.8, 1 + gap * .8)) - pace) * .12;
-    const rate = Math.round(pace * 10) / 10;
-    if (film.playbackRate !== rate) film.playbackRate = rate;
+    pace += (Math.min(phone ? 2.5 : 4, Math.max(.8, 1 + gap * .8)) - pace) * (1 - Math.pow(.88, dt * 60));
+    if (byHand) {
+      at += dt * pace;
+      if (at > length - .05) { swimming = whale.visible = false; return; }
+      if (film.readyState && !film.seeking) film.currentTime = at;
+    }
+    else {
+      const rate = Math.round(pace * 10) / 10;
+      if (film.playbackRate !== rate) film.playbackRate = rate;
+    }
     const n = Math.min(1, film.currentTime / length / .6);
     swim.uNear.value = n * n * (3 - 2 * n);
-    swim.uShow.value = Math.min(1, Math.max(0, swim.uShow.value + .05));
+    swim.uShow.value = Math.min(1, Math.max(0, swim.uShow.value + dt * 3));
   }
   let ready = true;
 
   /* scroll story: surface > top view > dive > deep > resurface at sunset */
   const C = h => new THREE.Color(h);
   const top = id => document.getElementById(id).offsetTop;
-  let keys = [], narrow = false, start0 = 3.6;
+  let keys = [], narrow = false, start0 = 3.6, built = '';
   function layout() {
     const w = innerWidth, h = canvas.clientHeight;
     /* a slow machine only gets coarser water (quality); the canvas, and the whale drawn on it, stay sharp */
-    renderer.setPixelRatio(ratio());
-    renderer.setSize(w, h, false);
-    composer.setPixelRatio(ratio() * quality);
-    composer.setSize(w, h);
-    renderer.getDrawingBufferSize(full);
-    buf.set(Math.floor(w * ratio() * quality), Math.floor(h * ratio() * quality));
-    sea.uRes.value.copy(buf);
-    reflection.setSize(Math.ceil(buf.x / 2), Math.ceil(buf.y / 2));
+    /* the address bar of a phone comes and goes while scrolling: buffers are only rebuilt when the picture really changes size */
+    const dense = ratio(), now = [w, h, dense, quality].join();
+    if (now !== built) {
+      built = now;
+      renderer.setPixelRatio(dense);
+      renderer.setSize(w, h, false);
+      composer.setPixelRatio(dense * quality);
+      composer.setSize(w, h);
+      renderer.getDrawingBufferSize(full);
+      buf.set(Math.floor(w * dense * quality), Math.floor(h * dense * quality));
+      sea.uRes.value.copy(buf);
+      reflection.setSize(Math.ceil(buf.x / 2), Math.ceil(buf.y / 2));
+    }
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
     narrow = camera.aspect < 1;
@@ -1075,16 +1108,20 @@ function start() {
 
   const cam = new THREE.Vector3(), look = new THREE.Vector3(), va = new THREE.Vector3(), vb = new THREE.Vector3();
   const fore = new THREE.Vector3(), aft = new THREE.Vector3(), stbd = new THREE.Vector3(), port = new THREE.Vector3();
-  let smooth = scrollY, rise = 0, floated = 0;
+  let smooth = scrollY, rise = 0, floated = 0, before = 0, dt = 0;
   let t0 = performance.now();
 
   function frame(now) {
     const el = (now - t0) / 1000;
     time.value = still ? 2 : el;
     const t = time.value;
-    smooth = still ? scrollY : smooth + (scrollY - smooth) * .09;
-    cur.x += (mouse.x - cur.x) * .05;
-    cur.y += (mouse.y - cur.y) * .05;
+    /* a slow frame moves further, so the camera keeps up with the scroll on every device */
+    dt = Math.min(.1, Math.max(0, now - before) / 1000);
+    before = now;
+    const part = share => 1 - Math.pow(1 - share, dt * 60);
+    smooth = still ? scrollY : smooth + (scrollY - smooth) * part(.09);
+    cur.x += (mouse.x - cur.x) * part(.05);
+    cur.y += (mouse.y - cur.y) * part(.05);
 
     let i = 0;
     while (i < keys.length - 2 && smooth > keys[i + 1].at) i++;
@@ -1115,7 +1152,8 @@ function start() {
     sky.position.copy(camera.position);
 
     /* a board floats: the water under it carries it along, lifts, tips and turns it, and its own weight makes it answer a little late */
-    const step = Math.min(.05, Math.max(0, t - floated));
+    /* on a slow device the boards take several small steps per picture, so they never fall behind the waves */
+    const step = Math.min(.3, Math.max(0, t - floated)), parts = Math.max(2, Math.ceil(step / .02));
     floated = t;
     boards.forEach((g, n) => {
       const { x, z, hx, hz, big } = g.userData, st = g.userData;
@@ -1132,10 +1170,10 @@ function start() {
       const turn = ((fore.x - aft.x) * fz - (fore.z - aft.z) * fx) / (2.9 * k) * calm * .6;
       const want = [mean('y'), (fore.y - aft.y) / (2.9 * k) * calm * .85, (stbd.y - port.y) / k * calm * .8 + show, turn];
       if (still || !st.at) { st.at = want.slice(); st.v = [0, 0, 0, 0]; }
-      else for (let part = 0; part < 2; part++) want.forEach((w, c) => {
+      else for (let part = 0; part < parts; part++) want.forEach((w, c) => {
         const q = [4.2, 2.5, 3, 1.2][c], damp = [1.7, 1.5, 1.4, 2][c];
-        st.v[c] += ((w - st.at[c]) * q * q - st.v[c] * damp * q) * step / 2;
-        st.at[c] += st.v[c] * step / 2;
+        st.v[c] += ((w - st.at[c]) * q * q - st.v[c] * damp * q) * step / parts;
+        st.at[c] += st.v[c] * step / parts;
       });
       const [y, pitch, lean, swing] = st.at, yaw = yaw0 + swing, gx = Math.sin(yaw), gz = Math.cos(yaw);
       g.scale.setScalar(k);
@@ -1162,14 +1200,18 @@ function start() {
     bub.uScale.value = buf.y / (2 * Math.tan(camera.fov * Math.PI / 360));
     renderScene();
   }
-  let count = 0, since = 0, tries = 0;
+  let count = 0, since = 0, tries = 0, drops = 0, drawn = 0, held = false;
+  const least = phone ? .5 : .56;
   const run = () => { t0 = performance.now(); renderer.setAnimationLoop(now => {
+    if (phone && now - drawn < 10) return; /* 60 frames are enough on a 120 Hz phone */
+    drawn = now;
     frame(now);
     document.documentElement.classList.add('scene-on');
     if (!since || document.hidden) { since = now; count = 0; return; }
-    if (++count < 90) return;
+    if (++count < 90 && now - since < 1500) return;
     const pause = (now - since) / count;
-    if (pause > 22 && quality > .56) { quality *= .82; layout(); }
+    if (pause > 32 && pause < 34.8 && drops > 1 && !held) { held = true; quality = phone ? .85 : 1; layout(); }
+    else if (pause > 22 && quality > least && !(held && pause < 34.8)) { drops++; quality = Math.max(least, quality * (pause > 40 ? .68 : .82)); layout(); }
     /* a busy moment or a window in the background is not a slow machine: try the full picture again, a few times */
     else if (pause < 17.5 && quality < 1 && tries < 3) { tries++; quality = Math.min(1, quality / .82); layout(); }
     since = now; count = 0;
