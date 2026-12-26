@@ -205,7 +205,7 @@ html{overflow-x:clip}
 .surf.go .hello{opacity:1;scale:1;transition-delay:1.55s}
 @media (max-width:640px){.surf .hello{display:none}.surf .lead{right:.1em}}
 /* ---------- open water between the film and the cases: the whale swims past here ---------- */
-.deep{height:150svh;pointer-events:none}
+.deep{height:180svh;pointer-events:none}
 .no-gl .deep{display:none}
 @media (prefers-reduced-motion:reduce){.deep{display:none}}
 </style>
@@ -1186,35 +1186,35 @@ function start() {
   let swimming = false, pace = 1;
   const deep = document.getElementById('deep'), reel = document.querySelector('.screen-wrap');
   film.addEventListener('ended', () => { swimming = false; });
-  /* it comes out of the haze when the lower edge of the film nears the top of the screen, keeps up with the scroll, and swims on by itself when the scroll stops */
+  /* it comes out of the haze as soon as the film leaves enough open water below it, keeps up with the scroll, and swims on by itself when the scroll stops */
   function swimBy() {
     if (still) return;
-    const h = innerHeight, from = reel.offsetTop + reel.offsetHeight - h * .36, part = Math.min(1, Math.max(0, (smooth - from) / (deep.offsetTop + h * .8 - from)));
+    const h = innerHeight, from = reel.offsetTop + reel.offsetHeight - h * .85, part = Math.min(1, Math.max(0, (scrollY - from) / (deep.offsetTop + h * .8 - from)));
     if (film.preload === 'none' && smooth > h * .4) { film.preload = 'auto'; film.load(); }
     const under = camera.position.y < -1.5;
     if (swimming && !under) { swimming = false; film.pause(); }
     if (!swimming && under && ready && part > 0 && part < .9) {
-      swimming = true; ready = false; pace = 1;
-      film.currentTime = start0;
+      swimming = true; ready = false; pace = 1 + part * 4; swim.uShow.value = 0;
+      film.currentTime = start0 + Math.min(1.6, part * 5);
       film.play().catch(() => { swimming = false; });
     }
     if (!swimming && (part === 0 || part === 1 || !under)) ready = true;
     whale.visible = swimming && film.readyState > 1;
     if (!swimming) return;
     const length = film.duration || 12, gap = start0 + part * (length - start0) - film.currentTime;
-    pace += (Math.min(2.5, Math.max(.8, 1 + gap * .45)) - pace) * .06;
+    pace += (Math.min(4, Math.max(.8, 1 + gap * .8)) - pace) * .12;
     const rate = Math.round(pace * 10) / 10;
     if (film.playbackRate !== rate) film.playbackRate = rate;
     const n = Math.min(1, film.currentTime / length / .6);
     swim.uNear.value = n * n * (3 - 2 * n);
-    swim.uShow.value = Math.min(1, Math.max(0, (film.currentTime - start0) / .7));
+    swim.uShow.value = Math.min(1, Math.max(0, swim.uShow.value + .05));
   }
   let ready = true;
 
   /* scroll story: surface > top view > dive > deep > resurface at sunset */
   const C = h => new THREE.Color(h);
   const top = id => document.getElementById(id).offsetTop;
-  let keys = [], narrow = false, start0 = 2.8;
+  let keys = [], narrow = false, start0 = 3.6;
   function layout() {
     const w = innerWidth, h = canvas.clientHeight;
     /* a slow machine only gets coarser water (quality); the canvas, and the whale drawn on it, stay sharp */
@@ -1234,7 +1234,7 @@ function start() {
     swim.uBox.value.set(w / wide, h / high, 0, .5 - h / high / 2);
     swim.uSoft.value = high < h - 1 ? 1 : 0;
     /* seconds into the film at which the whale is inside the picture; a narrower slice shows it later */
-    start0 = Math.max(2.8, 2 + (.7 - w / wide) * 26);
+    start0 = Math.max(3.6, 2 + (.7 - w / wide) * 26);
     const pal = o => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, C(v)]));
     const day = pal({ zen: '#0d5596', hor: '#9fd0e4', sun: '#ffe9c4', deep: '#075d8c', scat: '#35c3dc', cloud: '#eef7fa', tint: '#cdeeff' });
     const abyss = pal({ zen: '#0f7d96', hor: '#063a4e', sun: '#62c0d2', deep: '#021a2c', scat: '#0b6a7e', cloud: '#2a5c6a', tint: '#ffffff' });
