@@ -213,8 +213,8 @@ html{overflow-x:clip}
 .surf.go .lead{transform:scaleX(1);transition-delay:.9s}
 .surf.go .hello{opacity:1;scale:1;transition-delay:1.55s}
 @media (max-width:640px){.surf .hello{display:none}.surf .lead{right:.1em}}
-/* ---------- open water between the film and the cases: the whale swims past here ---------- */
-.deep{height:180svh;pointer-events:none}
+/* ---------- open water between the film and the cases: the whale swims past here, then the jellyfish ---------- */
+.deep{height:300svh;pointer-events:none}
 .no-gl .deep{display:none}
 @media (pointer:coarse){.logo{filter:none}.hero::before{opacity:.45}nav,.links{-webkit-backdrop-filter:none;backdrop-filter:none}nav{background:rgba(9,58,78,.62)}.links{background:rgba(52,44,62,.55)}}
 </style>
@@ -805,7 +805,7 @@ function start() {
       ocean.visible = sky.visible = true;
       bubbles.visible = shown;
     }
-    const guests = whale.visible;
+    const guests = whale.visible || jelly.visible;
     if (guests) bubbles.visible = false;
     composer.render();
     if (guests) drawGuests();
@@ -1004,13 +1004,50 @@ function start() {
       '}'].join('\n')
   }));
   whale.frustumCulled = whale.visible = false;
+  /* the jellyfish: the same kind of film, its colours and haze already in it. Upright screens get a film of their own, seen by an upright camera */
+  const tallFilm = innerWidth < innerHeight;
+  const glow = document.createElement('video');
+  glow.muted = glow.playsInline = true;
+  glow.setAttribute('muted', '');
+  glow.setAttribute('playsinline', '');
+  glow.setAttribute('aria-hidden', 'true');
+  glow.preload = 'none';
+  glow.src = tallFilm ? 'assets/video/jellyfish-tall.mp4' : 'assets/video/jellyfish.mp4';
+  glow.style.cssText = film.style.cssText;
+  if (phone) {
+    document.body.append(glow);
+    const unlock = () => { if (drifting && !turned) return; glow.play().then(() => { removeEventListener('touchend', unlock); if (!drifting) glow.pause(); else turned = false; }, () => {}); };
+    addEventListener('touchend', unlock, { passive: true });
+  }
+  const glowMap = new THREE.VideoTexture(glow);
+  glowMap.generateMipmaps = false;
+  glowMap.minFilter = glowMap.magFilter = THREE.LinearFilter;
+  const drift = { uMap: { value: glowMap }, uBox: { value: new THREE.Vector4(1, 1, 0, 0) }, uShow: { value: 0 } };
+  const jelly = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
+    uniforms: drift, transparent: true, depthWrite: false, depthTest: false,
+    blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
+    vertexShader: 'varying vec2 vUv; void main(){ vUv=uv; gl_Position=vec4(position.xy,0.,1.); }',
+    fragmentShader: [
+      'uniform sampler2D uMap; uniform vec4 uBox; uniform float uShow; varying vec2 vUv;',
+      'void main(){',
+      '  vec2 p=vUv*uBox.xy+uBox.zw;',
+      '  if(p.x<0.||p.x>1.||p.y<0.||p.y>1.) discard;',
+      '  float y=clamp(p.y,.002,.998)*.5;',
+      /* a film never keeps its black perfectly black: take that floor away */
+      '  float a=max(0.,texture2D(uMap,vec2(p.x,y)).g-.012)*1.012;',
+      '  vec3 c=max(texture2D(uMap,vec2(p.x,y+.5)).rgb-.012,0.)*1.012;',
+      '  gl_FragColor=vec4(c,a)*uShow;',
+      '}'].join('\n')
+  }));
+  jelly.frustumCulled = jelly.visible = false;
+  jelly.renderOrder = 1;
   const glass = new THREE.Scene(), front = new THREE.Points(bubbleGeo, bubbles.material.clone());
   front.material.uniforms = bub;
   front.material.fragmentShader = front.material.fragmentShader.replace('vec4(col,', 'vec4(pow(col,vec3(.4545)),');
   front.frustumCulled = false;
   whale.renderOrder = 1;
   front.renderOrder = 2;
-  glass.add(whale, front);
+  glass.add(whale, jelly, front);
   function drawGuests() {
     bub.uScale.value *= full.y / buf.y;
     renderer.autoClear = false;
@@ -1027,7 +1064,7 @@ function start() {
     if (film.preload === 'none' && scrollY > h * (phone ? .05 : .4)) { film.preload = 'auto'; film.load(); }
     const under = camera.position.y < -1.5;
     if (swimming && !under) { swimming = false; film.pause(); }
-    if (!swimming && under && ready && part > 0 && part < (phone ? 1 : .9)) {
+    if (!swimming && !drifting && under && ready && part > 0 && part < (phone ? 1 : .9)) {
       swimming = true; ready = false; pace = 1 + part * 4; swim.uShow.value = 0;
       film.currentTime = at = start0 + Math.min(1.6, part * 5);
       byHand = false;
@@ -1054,6 +1091,47 @@ function start() {
     swim.uShow.value = Math.min(1, Math.max(0, swim.uShow.value + dt * 3));
   }
   let ready = true;
+
+  /* the jellyfish takes over as the tip of the whale's tail slips out on the left, also when the scroll has stopped: it comes up out of the blue far away, swims towards the glass and leaves through the right side */
+  let drifting = false, waiting = true, turned = false, shown = false, flow = 1, spot = 0, across = 1, part0 = 0, spot0 = 0;
+  /* the whole swim lies this share of the screen further to the right than in the film */
+  const aside = tallFilm ? .07 : .13;
+  glow.addEventListener('ended', () => { drifting = false; });
+  function driftBy() {
+    const h = innerHeight, from = deep.offsetTop - h * .3, part = Math.min(1, Math.max(0, (scrollY - from) / (h * 2.55)));
+    const free = !swimming || film.duration - film.currentTime < .35;
+    if (glow.preload === 'none' && (swimming || scrollY > reel.offsetTop)) { glow.preload = 'auto'; glow.load(); }
+    const under = camera.position.y < -1.5;
+    if (drifting && !under) { drifting = false; glow.pause(); }
+    if (!drifting && under && waiting && free && part > 0 && part < .95) {
+      drifting = true; waiting = false; turned = false; flow = 1.4; drift.uShow.value = 0;
+      /* the first two seconds of the film are too faint to notice */
+      part0 = part;
+      glow.currentTime = spot = spot0 = 2 + part * 1.5;
+      glow.play().catch(e => { if (e.name === 'NotAllowedError') turned = true; else if (e.name !== 'AbortError') drifting = false; });
+    }
+    if (!drifting && (part === 0 || part === 1 || !under)) waiting = true;
+    shown = drifting && (glow.readyState > 1 || (turned && shown));
+    jelly.visible = shown;
+    if (!drifting) return;
+    const length = glow.duration || 14.5, gap = spot0 + Math.max(0, part - part0) / (1 - part0) * (length - spot0) - glow.currentTime, close = Math.min(1, Math.max(0, glow.currentTime / length - .40) / .16);
+    /* a calm approach, then it is off quickly once it has come close */
+    const eager = 1.4 + .65 * close * close * (3 - 2 * close);
+    flow += (Math.min(phone ? 2.2 : 3, Math.max(eager, 1 + gap * .4)) - flow) * (1 - Math.pow(.92, dt * 60));
+    if (turned) {
+      spot += dt * flow;
+      if (spot > length - .05) { drifting = jelly.visible = false; return; }
+      if (glow.readyState && !glow.seeking) glow.currentTime = spot;
+    }
+    else {
+      const rate = Math.round(flow * 10) / 10;
+      if (glow.playbackRate !== rate) glow.playbackRate = rate;
+    }
+    /* a window narrower than the film looks along with the animal, from its place of arrival to the right side */
+    const n = Math.min(1, Math.max(0, glow.currentTime / length - .12) / .5);
+    drift.uBox.value.z = (1 - across) * (tallFilm ? .5 : n * n * (3 - 2 * n)) - across * aside;
+    drift.uShow.value = Math.min(1, drift.uShow.value + dt * 2.5);
+  }
 
   /* scroll story: surface > top view > dive > deep > resurface at sunset */
   const C = h => new THREE.Color(h);
@@ -1082,6 +1160,10 @@ function start() {
     const wide = Math.max(w, Math.min(h * 16 / 9, w * 1.6)), high = wide * 9 / 16;
     swim.uBox.value.set(w / wide, h / high, 0, .5 - h / high / 2);
     swim.uSoft.value = high < h - 1 ? 1 : 0;
+    /* the jellyfish film always covers the screen */
+    const shape = tallFilm ? 640 / 1136 : 16 / 9, over = Math.max(w, h * shape), up = over / shape;
+    across = w / over;
+    drift.uBox.value.set(across, h / up, 0, .5 - h / up / 2);
     /* seconds into the film at which the whale is inside the picture; a narrower slice shows it later */
     start0 = Math.max(3.6, 2 + (.7 - w / wide) * 26);
     const pal = o => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, C(v)]));
@@ -1185,7 +1267,9 @@ function start() {
 
     bubbles.visible = camera.position.y < 0;
     swimBy();
-    boards.forEach(g => g.visible = camera.position.y > -1.5);
+    driftBy();
+    /* boards belong to the view from above: nobody needs to see their fins from below */
+    boards.forEach(g => g.visible = camera.position.y > 0);
     /* the further you scroll down in one go, the harder the bubbles stream up */
     const dived = Math.max(0, smooth - last);
     last = smooth;
