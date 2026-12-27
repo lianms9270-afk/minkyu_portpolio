@@ -508,7 +508,14 @@ function start() {
   const duskMap = new THREE.Texture();
   duskMap.anisotropy = 4;
   let duskAsked = false;
-  const askDusk = () => { duskAsked = true; const pic = new Image(); pic.onload = () => { duskMap.image = pic; duskMap.needsUpdate = true; }; pic.src = 'assets/dusk-sky.webp'; };
+  const askDusk = () => {
+    if (duskAsked) return;
+    duskAsked = true;
+    const plain = () => { const pic = new Image(); pic.onload = () => { duskMap.image = pic; duskMap.needsUpdate = true; renderer.initTexture(duskMap); }; pic.src = 'assets/dusk-sky.webp'; };
+    if (!window.createImageBitmap) return plain();
+    fetch('assets/dusk-sky.webp').then(r => r.blob()).then(b => createImageBitmap(b, { imageOrientation: 'flipY', premultiplyAlpha: 'none', colorSpaceConversion: 'none' }))
+      .then(pic => { duskMap.flipY = false; duskMap.image = pic; duskMap.needsUpdate = true; renderer.initTexture(duskMap); }).catch(plain);
+  };
   const sea = {
     uTime: time, uZen: col(), uHor: col(), uSun: col(), uDeep: col(), uScat: col(), uCloud: col(),
     uTint: col(), uEve: { value: 0 }, uSunDir: { value: new THREE.Vector3(-.62, .36, -.7).normalize() },
@@ -805,10 +812,20 @@ function start() {
       ocean.visible = sky.visible = true;
       bubbles.visible = shown;
     }
-    const guests = whale.visible || jelly.visible;
+    const guests = whale.visible || jelly.visible || whaleWake.dots.visible || jellyWake.dots.visible;
     if (guests) bubbles.visible = false;
     composer.render();
     if (guests) drawGuests();
+    else if (warm) {
+      warm = 0;
+      swim.uShow.value = drift.uShow.value = 0;
+      front.visible = false;
+      whale.visible = jelly.visible = whaleWake.dots.visible = jellyWake.dots.visible = true;
+      whaleWake.u.uT.value = jellyWake.u.uT.value = -9;
+      drawGuests();
+      whale.visible = jelly.visible = whaleWake.dots.visible = jellyWake.dots.visible = false;
+      front.visible = true;
+    }
   }
 
   const hemi = new THREE.HemisphereLight(0xdffaff, 0x07536a, 1.7);
@@ -910,15 +927,14 @@ function start() {
     return Promise.all(pics);
   }).catch(() => boards.forEach(g => scene.remove(g)));
 
-  const N = 210, pos = new Float32Array(N * 3), bSize = new Float32Array(N), bSeed = new Float32Array(N), burst = new Float32Array(N);
-  const streams = [[-8.6, 1], [-7, -4], [7.4, -3], [9.2, 1.5], [-11, -6], [11.5, -6]];
+  /* what floats in the water: fine specks everywhere, and now and then a small loose swarm of tiny bubbles that sets off from a new spot each time */
+  const N = phone ? 420 : 900, pos = new Float32Array(N * 3), bSize = new Float32Array(N), bSeed = new Float32Array(N), burst = new Float32Array(N);
   for (let i = 0; i < N; i++) {
-    const [cx, cz] = streams[i % streams.length], loose = i % 4 === 0;
-    pos.set([loose ? (Math.random() - .5) * 34 : cx + (Math.random() - .5) * .5,
-      -Math.random() * 18, loose ? (Math.random() - .5) * 20 : cz + (Math.random() - .5) * .5], i * 3);
-    bSize[i] = i % 47 === 0 ? .2 + Math.random() * .08 : .06 + Math.pow(Math.random(), 2) * .15;
+    const swarm = i % 3 === 0;
+    pos.set(swarm ? [Math.floor(Math.random() * 9), Math.random(), Math.random()] : [(Math.random() - .5) * 36, -Math.random() * 18, (Math.random() - .5) * 22], i * 3);
+    bSize[i] = swarm ? .012 + Math.pow(Math.random(), 4) * .034 : .009 + Math.pow(Math.random(), 3) * .021;
     bSeed[i] = Math.random();
-    burst[i] = i % 5 === 0 ? 1 : 0;
+    burst[i] = swarm ? 2 : i % 5 === 1 ? 1 : 0;
   }
   const bubbleGeo = new THREE.BufferGeometry()
     .setAttribute('position', new THREE.BufferAttribute(pos, 3))
@@ -930,34 +946,36 @@ function start() {
     uniforms: bub, transparent: true, depthWrite: false,
     vertexShader: [
       'attribute float aSize, aSeed, aBurst; uniform float uTime, uLift, uRush, uScale; varying float vA, vSeed, vPx;',
+      'float hash(vec2 p){ return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453); }',
       'void main(){',
-      '  vec3 p=position;',
-      '  float speed=.35+aSize*3.2+aSeed*.25;',
-      '  p.y=mod(p.y+18.+uTime*speed+uLift*(.6+aSeed*.8), 17.7)-18.;',
-      '  float wob=.025+aSize*.22;',
-      '  p.x+=sin(uTime*(1.4+aSeed*2.)+aSeed*40.+p.y*1.7)*wob;',
-      '  p.z+=cos(uTime*(1.1+aSeed)+aSeed*23.+p.y*1.3)*wob;',
+      '  vec3 p=position; float show=1.;',
+      '  if(aBurst>1.5){',
+      '    float g=position.x, span=9.+5.*hash(vec2(g,3.)), at=uTime/span+hash(vec2(g,7.)), turn=floor(at), age=fract(at)*span-position.y*position.y*2.6;',
+      '    float side=hash(vec2(g,turn))<.5?-1.:1.; vec3 spot=vec3(side*(4.5+8.*hash(vec2(turn,g+1.))),-15.+10.*hash(vec2(turn,g+2.)),-7.+8.*hash(vec2(turn,g+4.)));',
+      '    float a=max(age,0.), wide=.10+.16*a, an=aSeed*6.283+a*(1.2+2.*position.z);',
+      '    p=spot+vec3(cos(an)*wide*(.2+position.z),a*(.45+aSize*16.)+(aSeed-.5)*.5,sin(an)*wide*(.2+position.y));',
+      '    p.x+=.5*sin(a*.55+g*2.)*min(1.,a*.4)+sin(a*(4.+3.*aSeed)+aSeed*40.)*.03;',
+      '    p.y+=uLift*.35; p.y=p.y>-.2?-.2:p.y; show=step(0.,age)*smoothstep(0.,.5,a)*(1.-smoothstep(3.,7.5,a+aSeed*2.));',
+      '  } else {',
+      '    p.y=mod(p.y+18.+uTime*(.03+aSize*3.)+uLift*(.6+aSeed*.8), 17.7)-18.;',
+      '    vec3 x=p*.5; p+=vec3(sin(x.y+uTime*.21+aSeed*3.)+.5*sin(x.z*2.1-uTime*.17), .4*sin(x.x*1.7+uTime*.19), cos(x.y*.8-uTime*.16)+.5*sin(x.x*1.9+uTime*.23))*.55;',
+      '    show=.30+.5*fract(aSeed*17.3); if(aBurst>.5) show=.7*smoothstep(.02,.5,uRush);',
+      '  }',
       '  vec4 mv=modelViewMatrix*vec4(p,1.); gl_Position=projectionMatrix*mv;',
-      '  float d=max(-mv.z,.1);',
-      '  vPx=aSize*uScale/d; gl_PointSize=vPx; vSeed=aSeed;',
-      /* fade at the surface, right in front of the lens and far away; the burst set only shows while diving */
-      '  vA=smoothstep(-.3,-1.6,p.y)*smoothstep(1.5,4.5,d)*(1.-smoothstep(20.,34.,d))*mix(1., smoothstep(.02,.5,uRush), aBurst);',
-      '  vA*=mix(.12, 1., smoothstep(.4,.8,abs(gl_Position.x/gl_Position.w)));',
+      '  float d=max(-mv.z,.1), px=aSize*uScale/d;',
+      /* near the lens a speck is out of focus: wider and fainter */
+      '  float blur=smoothstep(5.,1.5,d)*6.; show*=px*px/((px+blur)*(px+blur)); px=min(px+blur,9.); if(px<1.5){ show*=max(.3,px/1.5); px=1.5; }',
+      '  vPx=px+1.; gl_PointSize=vPx; vSeed=aSeed;',
+      '  vA=show*smoothstep(-.3,-1.6,p.y)*smoothstep(1.,3.,d)*(1.-smoothstep(16.,32.,d));',
+      '  vA*=mix(.25, 1., smoothstep(.3,.8,abs(gl_Position.x/gl_Position.w)));',
       '}'].join('\n'),
     fragmentShader: [
       'uniform float uTime; varying float vA, vSeed, vPx;',
       'void main(){',
-      '  vec2 q=gl_PointCoord*2.-1.;',
-      '  float squash=sin(uTime*(5.+vSeed*4.)+vSeed*30.)*.07;',
-      '  q*=vec2(1.+squash, 1.-squash)*1.08;',
-      '  float r=length(q), px=2.4/max(vPx,2.);',
-      '  float disc=1.-smoothstep(1.-px,1.,r);',
-      '  if(disc<=0.) discard;',
-      '  float skin=pow(clamp(r,0.,1.),6.);',
-      '  float under=smoothstep(.45,.82,r)*smoothstep(.15,.85,q.y);',
-      '  vec3 col=mix(vec3(.3,.78,.9), vec3(.86,.99,1.), smoothstep(.75,1.,r));',
-      '  float a=.035+skin*.72+under*.34;',
-      '  gl_FragColor=vec4(col, a*disc*vA*.85);',
+      '  if(vA<.004) discard; vec2 q=gl_PointCoord*2.-1.; q.y=-q.y;',
+      '  float an=atan(q.y,q.x), r=length(q)/(1.-.09*sin(an*2.+vSeed*40.+uTime*5.)), soft=exp(-r*r*3.4);',
+      '  float cap=smoothstep(3.5,7.,vPx)*smoothstep(.95,.55,r)*smoothstep(.05,.8,q.y);',
+      '  vec3 col=mix(vec3(.45,.80,.86),vec3(.88,.98,1.),cap); gl_FragColor=vec4(col, (soft*.62+cap*.35)*vA);',
       '}'].join('\n')
   }));
   bubbles.frustumCulled = false;
@@ -1048,6 +1066,131 @@ function start() {
   whale.renderOrder = 1;
   front.renderOrder = 2;
   glass.add(whale, jelly, front);
+  /* bubbles where the whale's fins and fluke cut the water, and rings of fine ones pressed out by the jellyfish. assets/wake.bin says when and where
+     each is born (worked out from the Blender swim); from there it curls round its whirl, slows down, spreads and rises */
+  const wakes = [];
+  const wakeOf = (map, box, halfW, halfH, rise, fine, order) => {
+    const u = { uMap: { value: map }, uBox: box, uHalf: { value: new THREE.Vector2(halfW, halfH) }, uT: { value: -9 }, uPx: { value: 1000 }, uRise: { value: rise }, uFine: { value: fine }, uStay: { value: 1 }, uSpine: { value: Array.from({ length: 9 }, () => new THREE.Vector3(0, 0, 1e3)) }, uFar: { value: new THREE.Vector2(6, 30) } };
+    const dots = new THREE.Points(new THREE.BufferGeometry(), new THREE.ShaderMaterial({
+      uniforms: u, transparent: true, depthWrite: false, depthTest: false,
+      blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
+      vertexShader: [
+        'attribute vec2 aT; attribute vec3 aV, aR, aX; attribute vec4 aO; uniform sampler2D uMap; uniform vec4 uBox; uniform vec2 uHalf, uFar; uniform float uT, uPx, uRise, uFine, uStay; uniform vec3 uSpine[9];',
+        'varying float vA, vPx, vSeed, vNear, vPuff, vLong; varying vec2 vDir; varying vec3 vSpot;',
+        /* one current for all: neighbours are carried the same way, so a burst is drawn out into threads instead of scattering evenly */
+        'vec3 eddy(vec3 x, float t){ return vec3(sin(x.y*1.9+t*1.3)+.6*sin(x.z*4.3-t*1.9), sin(x.z*2.1+t*1.1)+.6*sin(x.x*4.7+t*1.7), sin(x.x*1.7-t*1.2)+.6*sin(x.y*4.5+t*1.5)); }',
+        'vec3 place(float age){',
+        '  vec3 ax=aX/30000., r=aR/8000.; float th=aO.x/2000.*.9*(1.-exp(-age/.9));',
+        '  vec3 p=position/700.+aV/2500.*.55*(1.-exp(-age/.55))+(r*cos(th)+cross(ax,r)*sin(th))*(1.+age*.8);',
+        '  float grow=(1.-exp(-age*.9))/uFine; vec3 x=p*uFine; vec3 e=eddy(x,uT*.55); e+=.62*eddy(x*2.3+e*.75,uT*.9)+.34*eddy(x*5.7+e*1.3,uT*1.3);',
+        '  p+=e*grow*.36; p.y+=uRise*age*min(1.,age*1.5); return p;',
+        '}',
+        'void main(){',
+        '  vPuff=aO.w; vec2 when=aT/1000.; float age=uT-when.x, life=when.y, s=aO.y/100000.; vSeed=aO.z/32000.; vA=0.; vPx=1.; vNear=0.; vLong=1.; vDir=vec2(1.,0.); vSpot=vec3(0.);',
+        '  gl_Position=vec4(9.,9.,0.,1.); gl_PointSize=1.;',
+        '  if(age<0.||age>life) return;',
+        '  vec3 p=place(age); if(p.z<.5) return;',
+        '  vec2 film=p.xy/p.z/uHalf*.5+.5, at=(film-uBox.zw)/uBox.xy;',
+        /* what lies behind the body is hidden by it: compare with the nearest piece of its back */
+        '  float best=1e9, zs=1e3; for(int i=0;i<9;i++){ vec3 q=uSpine[i]; if(q.z<.3) continue; vec2 e=(q.xy/q.z-p.xy/p.z)*min(q.z,40.); float d2=dot(e,e); if(d2<best){best=d2;zs=q.z;} }',
+        '  float shield=0.; if(zs<900.&&film.x>0.&&film.x<1.&&film.y>0.&&film.y<1.) shield=smoothstep(.2,.8,texture2D(uMap,vec2(film.x,clamp(film.y,.002,.998)*.5)).g)*smoothstep(-.7,.1,p.z-zs);',
+        '  float k=age/life; vNear=1.-smoothstep(uFar.x,uFar.y,p.z);',
+        '  vA=smoothstep(0.,.04,age)*pow(1.-k,1.35)*uStay*(1.-shield)*mix(.50,1.,vNear)*smoothstep(.6,2.,p.z);',
+        '  if(vPuff>.5){ float R=s*(.55+age*1.7); vA*=uFine>1.5?.35:mix(.05,.20,smoothstep(3.,14.,p.z)); vSpot=vec3(p.xy*uFine,R*uFine); vDir=normalize(aV.xy+vec2(1.,0.)); vPx=min(2.*R*uPx/p.z,380.); gl_PointSize=vPx; }',
+        '  else {',
+        '    float luck=fract(vSeed*7.31), px=2.*s*(uFine>1.5?1.:.80)*(.48+.65*luck+1.2*pow(luck,9.))*(1.-.55*k)*uPx/p.z; vA*=(uFine>1.5?.8:.55)*(.35+.65*pow(fract(vSeed*13.7),1.6)); vA*=.8+.2*sin(uT*(5.+9.*luck)+vSeed*60.);',
+        /* right in front of the lens a bubble is out of focus: wider and fainter */
+        '    float blur=smoothstep(4.5,1.2,p.z/uRise*.1)*7.; float wide=px+blur; vA*=pow(px/wide,1.5); px=wide;',
+        '    float least=1.5; if(px<least){ vA*=max(.35,px/least); px=least; }',
+        /* and a quick one leaves a short streak */
+        '    vec3 o=place(max(0.,age-.02)); vec2 move=(p.xy/p.z-o.xy/max(o.z,.3))*uPx; float run=min(length(move)*.5,px*.9); vDir=run>.01?normalize(move):vec2(1.,0.);',
+        '    px=min(px,11.); vLong=1.+run/px; vA/=mix(1.,vLong,.55); vPx=px*vLong; gl_PointSize=vPx+1.5;',
+        '  }',
+        '  gl_Position=vec4(at*2.-1.,0.,1.);',
+        '}'].join('\n'),
+      fragmentShader: [
+        'uniform float uT; varying float vA, vPx, vSeed, vNear, vPuff, vLong; varying vec2 vDir; varying vec3 vSpot;',
+        'float h2(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }',
+        'float n2(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h2(i),h2(i+vec2(1.,0.)),f.x),mix(h2(i+vec2(0.,1.)),h2(i+1.),f.x),f.y); }',
+        'void main(){',
+        '  if(vA<.004) discard; vec2 q=gl_PointCoord*2.-1.; q.y=-q.y; vec3 tone=mix(vec3(.42,.72,.78),vec3(.86,.97,.98),vNear*.85+.15*vSeed);',
+        /* a haze of bubbles too small to see one by one. Its grain belongs to the place, not to the sprite, so all pieces melt into one torn cloud */
+        '  if(vPuff>.5){',
+        '    float r=dot(q,q); if(r>1.) discard; vec2 w=vSpot.xy+q*vSpot.z+100.; float t=uT*.35;',
+        '    vec2 bend=vec2(n2(w*2.2+t),n2(w*2.2-t+7.))-.5; w+=bend*.45; vec2 g=vec2(dot(w,vDir)*.55,dot(w,vec2(-vDir.y,vDir.x))); float a=n2(w*5.2), b=n2(g*12.+3.), c=n2(g*27.);',
+        '    float veil=smoothstep(.30,.82,a*.50+b*.32+c*.18);',
+        '    float m=pow(1.-r,1.6)*veil; gl_FragColor=vec4(tone*m*.27,m*.18)*vA; return;',
+        '  }',
+        '  vec2 u=vec2(dot(q,vDir),dot(q,vec2(-vDir.y,vDir.x))*vLong); float r=dot(u,u); float core=exp(-r*3.2);',
+        '  float lit=.72+.28*q.y; vec3 c=tone*core*lit; float a=core*.62;',
+        /* those wide enough to show a shape are glassy and never quite round: thin skin, light from above, clear inside */
+        '  float glass=smoothstep(4.,7.5,vPx/vLong);',
+        '  if(glass>0.){ float an=atan(q.y,q.x), sh=1.-.10*sin(an*2.+vSeed*40.+uT*6.)-.07*sin(an*3.-vSeed*90.-uT*8.); float d=length(u*vec2(1.,1.18))/(.86*sh), in_=1.-smoothstep(.86,1.02,d);',
+        '    float skin=smoothstep(.45,.95,d)*in_, top=smoothstep(-.2,.9,q.y); vec2 g=q-vec2(-.18+.3*vSeed,.38); float spark=exp(-dot(g,g)*22.)*in_;',
+        '    vec3 cg=tone*(skin*(.18+.62*top)+.05*in_)+vec3(.95,1.,1.)*spark*.75; float ag=skin*.30+.06*in_+spark*.6; c=mix(c,cg,glass); a=mix(a,ag,glass); }',
+        '  gl_FragColor=vec4(c,a)*vA;',
+        '}'].join('\n')
+    }));
+    dots.frustumCulled = dots.visible = false;
+    dots.renderOrder = order;
+    glass.add(dots);
+    const w = { dots, u, t: -9, stay: 1, on: false, spine: null };
+    wakes.push(w);
+    return w;
+  };
+  const whaleWake = wakeOf(filmMap, swim.uBox, 18 / 28, 18 / 28 * 9 / 16, .10, 1, 1.2);
+  const jellyWake = wakeOf(glowMap, drift.uBox, tallFilm ? .404 : .38386 * 16 / 9, tallFilm ? .404 * 1136 / 640 : .38386, .05, 2.4, 1.4);
+  jellyWake.u.uFar.value.set(5, 15);
+  const fetchWakes = () => fetch('assets/wake.bin').then(r => r.arrayBuffer()).then(b => {
+    const [n, m, frames, bones] = new Int16Array(b, 0, 4);
+    [[whaleWake, 8, n], [jellyWake, 8 + n * 36, m]].forEach(([w, from, count]) => {
+      /* every birth in the file is a small burst: the first bubble has company that starts almost at the same place and moment */
+      const seed = new Int16Array(b, from, count * 18), many = phone ? 6 : 17, all = new Int16Array(count * many * 18), fuzz = w === whaleWake ? 1 : .32;
+      let used = 0;
+      const near = () => (Math.random() + Math.random() + Math.random() - 1.5) * 1.15;
+      for (let i = 0; i < count; i++) for (let c = 0; c < many; c++) {
+        const s = i * 18, o = used * 18;
+        if (c > 3 && seed[s + 17]) break;
+        for (let j = 0; j < 18; j++) all[o + j] = seed[s + j];
+        if (c) {
+          all[o] += near() * 60; all[o + 1] *= .6 + Math.random() * .7;
+          for (let j = 2; j < 5; j++) all[o + j] += near() * 95 * fuzz;
+          for (let j = 5; j < 8; j++) all[o + j] += near() * 420 * fuzz;
+          for (let j = 8; j < 11; j++) all[o + j] *= .5 + Math.random() * .9;
+          all[o + 15] *= .55 + Math.random() * .75;
+          all[o + 16] = Math.random() * 32000;
+        }
+        used++;
+      }
+      const data = new THREE.InterleavedBuffer(all.subarray(0, used * 18), 18), geo = w.dots.geometry;
+      [['aT', 2, 0], ['position', 3, 2], ['aV', 3, 5], ['aR', 3, 8], ['aX', 3, 11], ['aO', 4, 14]].forEach(([k, size, at]) => geo.setAttribute(k, new THREE.InterleavedBufferAttribute(data, size, at)));
+      geo.setDrawRange(0, used);
+      w.on = true;
+    });
+    whaleWake.spine = new Int16Array(b, 8 + (n + m) * 36, frames * bones * 3);
+  }).catch(() => {});
+  /* the bubbles keep the time of the film, and melt away when the animal is gone */
+  function moveWake(w, playing, video, shift) {
+    if (!w.on) return;
+    if (playing) {
+      const real = video.currentTime, next = w.t + dt * (video.paused ? 0 : video.playbackRate), off = real - next;
+      w.t = Math.abs(off) > .2 ? real : next + off * .12;
+          w.stay = w === whaleWake ? swim.uShow.value * (1 - .75 * Math.min(1, Math.max(0, (real - 10) / 1.4))) : drift.uShow.value;
+    } else if (w.t > 0) {
+      /* once the animal is gone its trail melts away quickly */
+      w.stay -= dt / .7;
+      w.t = camera.position.y < -1 && w.stay > 0 ? w.t + dt : -9;
+    }
+    w.dots.visible = w.t > 0;
+    if (!w.dots.visible) return;
+    w.u.uT.value = w.t + shift;
+    w.u.uStay.value = Math.max(0, w.stay);
+    w.u.uPx.value = full.y / w.u.uBox.value.y / (2 * w.u.uHalf.value.y);
+    if (w.spine) {
+      const f = Math.min(311, 16 + w.t * 24), i = Math.floor(f), k = f - i, gone = !playing;
+      w.u.uSpine.value.forEach((v, b) => { const o = (i * 9 + b) * 3, q = o + 27, S = w.spine; v.set(S[o] + (S[q] - S[o]) * k, S[o + 1] + (S[q + 1] - S[o + 1]) * k, gone ? 7e5 : S[o + 2] + (S[q + 2] - S[o + 2]) * k).multiplyScalar(1 / 700); });
+    }
+  }
   function drawGuests() {
     bub.uScale.value *= full.y / buf.y;
     renderer.autoClear = false;
@@ -1055,27 +1198,38 @@ function start() {
     renderer.autoClear = true;
   }
   let swimming = false, pace = 1, byHand = false, seen = false, at = 0;
+  /* everything that takes the graphics chip a moment (programs, first picture of a film) happens unseen, before the visitor gets there */
+  let warm = 0;
+  const fetchFilm = v => { if (v.preload === 'none') { v.preload = 'auto'; v.load(); } };
+  const prepare = () => {
+    askDusk();
+    fetchFilm(film);
+    fetchWakes().then(() => renderer.compileAsync(glass, camera)).then(() => { warm = 1; });
+  };
+  film.addEventListener('loadeddata', () => { warm = Math.max(warm, 1); });
+  glow.addEventListener('loadeddata', () => { warm = Math.max(warm, 1); });
   const deep = document.getElementById('deep'), reel = document.querySelector('.screen-wrap');
   film.addEventListener('ended', () => { swimming = false; });
   /* it comes out of the haze as soon as the film leaves enough open water below it, keeps up with the scroll, and swims on by itself when the scroll stops */
   function swimBy() {
     const h = innerHeight, from = reel.offsetTop + reel.offsetHeight - h * .85, part = Math.min(1, Math.max(0, (scrollY - from) / (deep.offsetTop + h * .8 - from)));
     if (!duskAsked && smooth > h * .5) askDusk();
-    if (film.preload === 'none' && scrollY > h * (phone ? .05 : .4)) { film.preload = 'auto'; film.load(); }
-    const under = camera.position.y < -1.5;
+    if (scrollY > h * (phone ? .05 : .4)) fetchFilm(film);
+    const under = camera.position.y < -1.5, open = under && scrollY > from && scrollY < deep.offsetTop + h * 2.4;
     if (swimming && !under) { swimming = false; film.pause(); }
-    if (!swimming && !drifting && under && ready && part > 0 && part < (phone ? 1 : .9)) {
-      swimming = true; ready = false; pace = 1 + part * 4; swim.uShow.value = 0;
-      film.currentTime = at = start0 + Math.min(1.6, part * 5);
+    if (!swimming && !drifting && open && ready && scrollY < deep.offsetTop + h * 1.9) {
+      swimming = true; ready = false; follow = true; late = part > .9; pace = late ? 1.3 : 1 + part * 4; swim.uShow.value = 0;
+      film.currentTime = at = start0 + (late ? .4 : Math.min(1.6, part * 5));
       byHand = false;
       /* a phone that saves power refuses to play films by itself: then the page turns the pictures one by one */
       film.play().catch(e => { if (e.name === 'NotAllowedError') byHand = true; else if (e.name !== 'AbortError') swimming = false; });
     }
-    if (!swimming && (part === 0 || part === 1 || !under)) ready = true;
+    /* leaving the open water, upwards or downwards, sets the stage for the next visit */
+    if (!swimming && !drifting && !open) { ready = true; follow = false; }
     seen = swimming && (film.readyState > 1 || (byHand && seen));
     whale.visible = seen;
     if (!swimming) return;
-    const length = film.duration || 12, gap = start0 + part * (length - start0) - film.currentTime;
+    const length = film.duration || 12, gap = late ? .4 : start0 + part * (length - start0) - film.currentTime;
     pace += (Math.min(phone ? 2.5 : 4, Math.max(.8, 1 + gap * .8)) - pace) * (1 - Math.pow(.88, dt * 60));
     if (byHand) {
       at += dt * pace;
@@ -1090,31 +1244,30 @@ function start() {
     swim.uNear.value = n * n * (3 - 2 * n);
     swim.uShow.value = Math.min(1, Math.max(0, swim.uShow.value + dt * 3));
   }
-  let ready = true;
+  let ready = true, follow = false, late = false;
 
   /* the jellyfish takes over as the tip of the whale's tail slips out on the left, also when the scroll has stopped: it comes up out of the blue far away, swims towards the glass and leaves through the right side */
-  let drifting = false, waiting = true, turned = false, shown = false, flow = 1, spot = 0, across = 1, part0 = 0, spot0 = 0;
+  let drifting = false, turned = false, shown = false, flow = 1, spot = 0, across = 1, part0 = 0, spot0 = 0;
   /* the whole swim lies this share of the screen further to the right than in the film */
   const aside = tallFilm ? .07 : .13;
   glow.addEventListener('ended', () => { drifting = false; });
   function driftBy() {
-    const h = innerHeight, from = deep.offsetTop - h * .3, part = Math.min(1, Math.max(0, (scrollY - from) / (h * 2.55)));
+    const h = innerHeight, from = deep.offsetTop - h * .55, part = Math.min(1, Math.max(0, (scrollY - from) / (h * 2.8)));
     const free = !swimming || film.duration - film.currentTime < .35;
     if (glow.preload === 'none' && (swimming || scrollY > reel.offsetTop)) { glow.preload = 'auto'; glow.load(); }
     const under = camera.position.y < -1.5;
     if (drifting && !under) { drifting = false; glow.pause(); }
-    if (!drifting && under && waiting && free && part > 0 && part < .95) {
-      drifting = true; waiting = false; turned = false; flow = 1.4; drift.uShow.value = 0;
+    if (!drifting && under && follow && free && part > 0 && part < 1) {
+      drifting = true; follow = false; turned = false; flow = 1.4; drift.uShow.value = 0;
       /* the first two seconds of the film are too faint to notice */
       part0 = part;
       glow.currentTime = spot = spot0 = 2 + part * 1.5;
       glow.play().catch(e => { if (e.name === 'NotAllowedError') turned = true; else if (e.name !== 'AbortError') drifting = false; });
     }
-    if (!drifting && (part === 0 || part === 1 || !under)) waiting = true;
     shown = drifting && (glow.readyState > 1 || (turned && shown));
     jelly.visible = shown;
     if (!drifting) return;
-    const length = glow.duration || 14.5, gap = spot0 + Math.max(0, part - part0) / (1 - part0) * (length - spot0) - glow.currentTime, close = Math.min(1, Math.max(0, glow.currentTime / length - .40) / .16);
+    const length = glow.duration || 14.5, gap = part0 > .85 ? 0 : spot0 + Math.max(0, part - part0) / (1 - part0) * (length - spot0) - glow.currentTime, close = Math.min(1, Math.max(0, glow.currentTime / length - .40) / .16);
     /* a calm approach, then it is off quickly once it has come close */
     const eager = 1.4 + .65 * close * close * (3 - 2 * close);
     flow += (Math.min(phone ? 2.2 : 3, Math.max(eager, 1 + gap * .4)) - flow) * (1 - Math.pow(.92, dt * 60));
@@ -1268,6 +1421,8 @@ function start() {
     bubbles.visible = camera.position.y < 0;
     swimBy();
     driftBy();
+    moveWake(whaleWake, whale.visible, film, 0);
+    moveWake(jellyWake, jelly.visible, glow, tallFilm ? -8 / 48 : 0);
     /* boards belong to the view from above: nobody needs to see their fins from below */
     boards.forEach(g => g.visible = camera.position.y > 0);
     /* the further you scroll down in one go, the harder the bubbles stream up */
@@ -1304,7 +1459,7 @@ function start() {
     renderer.setRenderTarget(null);
     return done;
   });
-  Promise.race([Promise.all([prepared, skyIn]), new Promise(r => setTimeout(r, 6000))]).then(run, run);
+  Promise.race([Promise.all([prepared, skyIn]), new Promise(r => setTimeout(r, 6000))]).then(run, run).then(() => setTimeout(prepare, 1200));
   window.__frame = frame;
 }
 </script>
