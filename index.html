@@ -989,7 +989,7 @@ function start() {
   film.setAttribute('playsinline', '');
   film.setAttribute('aria-hidden', 'true');
   film.preload = 'none';
-  film.src = phone ? 'assets/video/whale-small.mp4' : 'assets/video/whale.mp4';
+  film.src = phone ? 'assets/video/whale-small.mp4?v=2' : 'assets/video/whale.mp4?v=2';
   /* some phones only decode a film that is part of the page */
   film.style.cssText = 'position:fixed;left:0;top:0;width:2px;height:2px;opacity:.01;pointer-events:none;z-index:-1';
   if (phone) {
