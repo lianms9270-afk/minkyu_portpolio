@@ -835,13 +835,14 @@ function start() {
   sun.position.set(-6, 10, 6);
   scene.add(sun);
 
-  /* surfboards: modelled and painted in Blender. assets/boards.bin holds the four shapes, assets/board0-3.webp their colours.
+  /* surfboards: modelled and painted in Blender. assets/boards.bin holds the four shapes, assets/board0-3.webp their colours,
+     assets/board0-3_s.webp their surface: small tilts in red and green, roughness in blue (wax is matt, wet resin shines).
      Here they only get the light of the scene: a satin finish that takes a little of the sky */
-  const satin = (map, n) => new THREE.ShaderMaterial({
-    uniforms: { map: { value: map }, uI: { value: n }, uTime: sea.uTime, uB: sea.uB, uBy: sea.uBy, uBz: sea.uBz, uDeep: sea.uDeep, uScat: sea.uScat, uEve: sea.uEve, uSunDir: sea.uSunDir, uSky: sea.uSky },
+  const satin = (map, surf, n) => new THREE.ShaderMaterial({
+    uniforms: { map: { value: map }, surf: { value: surf }, uI: { value: n }, uTime: sea.uTime, uB: sea.uB, uBy: sea.uBy, uBz: sea.uBz, uDeep: sea.uDeep, uScat: sea.uScat, uEve: sea.uEve, uSunDir: sea.uSunDir, uSky: sea.uSky },
     vertexShader: [
-      'varying vec2 vUv; varying vec3 vN, vW, vP; varying float vMirror;',
-      'void main(){ vMirror=determinant(mat3(modelMatrix)); vUv=uv; vP=position; vN=normalize(mat3(modelMatrix)*normal); vec4 w=modelMatrix*vec4(position,1.); vW=w.xyz; gl_Position=projectionMatrix*viewMatrix*w;',
+      'varying vec2 vUv; varying vec3 vN, vW, vP, vA, vB; varying float vMirror;',
+      'void main(){ vA=normalize(modelMatrix[0].xyz); vB=-normalize(modelMatrix[2].xyz); vMirror=determinant(mat3(modelMatrix)); vUv=uv; vP=position; vN=normalize(mat3(modelMatrix)*normal); vec4 w=modelMatrix*vec4(position,1.); vW=w.xyz; gl_Position=projectionMatrix*viewMatrix*w;',
       /* thin water on the board is drawn by the board itself, so the board wins where the sea lies only a hand above it */
       '  if(cameraPosition.y>0. && vMirror>0.){ vec4 c=projectionMatrix*viewMatrix*vec4(vW+normalize(cameraPosition-vW)*.20*smoothstep(-.13,-.07,position.y),1.); gl_Position.z=c.z/c.w*gl_Position.w; } }'].join('\n'),
     fragmentShader: [
@@ -849,7 +850,7 @@ function start() {
       'uniform int uI; uniform float uTime; uniform vec3 uDeep, uScat;',
       'float hash(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }',
       'float noise(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f); return mix(mix(hash(i),hash(i+vec2(1,0)),f.x), mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x), f.y); }',
-      'uniform sampler2D map, uSky; uniform float uEve; uniform vec3 uSunDir; varying vec2 vUv; varying vec3 vN, vW, vP; varying float vMirror;',
+      'uniform sampler2D map, surf, uSky; uniform float uEve; uniform vec3 uSunDir; varying vec2 vUv; varying vec3 vN, vW, vP, vA, vB; varying float vMirror;',
       'vec3 world(vec3 r){',
       '  float up=clamp(r.y,0.,1.), z=max(abs(r.z),.12);',
       '  vec3 day=mix(vec3(.58,.77,.88),vec3(.10,.27,.50),pow(up,.62));',
@@ -862,7 +863,8 @@ function start() {
       'void main(){',
       /* what is under water does not show in the water's mirror image */
       '  if(vMirror<0. && vP.y<-.03 || cameraPosition.y>0. && vP.y<-.112) discard;',
-      '  vec3 n=normalize(vN), v=normalize(cameraPosition-vW), albedo=pow(texture2D(map,vUv).rgb,vec3(2.2));',
+      '  vec3 fine=texture2D(surf,vUv).rgb; float shine=smoothstep(.62,.16,fine.b);',
+      '  vec3 n=normalize(normalize(vN)+(vA*(fine.r-.5)+vB*(fine.g-.5))*1.5), v=normalize(cameraPosition-vW), albedo=pow(texture2D(map,vUv).rgb,vec3(2.2));',
       '  float low=smoothstep(.06,-.05,vP.y), up=n.y*.5+.5;',
       '  vec3 key=normalize(mix(vec3(-.5,.68,.52), vec3(uSunDir.x-vW.x*.05,.17,uSunDir.z), uEve)), sunCol=mix(vec3(1.,.93,.82), vec3(3.1,1.42,.58)*(.25+.75*smoothstep(-.06,.02,uSunDir.y)), uEve);',
       '  vec3 amb=mix(mix(vec3(.05,.17,.25),vec3(.60,.70,.83),up), mix(vec3(.10,.10,.14),vec3(.33,.25,.33),up), uEve);',
@@ -878,10 +880,10 @@ function start() {
       '  albedo*=mix(1.,.74,wet);',
       '  vec3 c=albedo*(amb*.74+sunCol*(max(dot(n,key),0.)*.72+.04));',
       '  float fres=.03+.55*pow(1.-clamp(dot(n,v),0.,1.),4.);',
-      '  c=mix(c,world(reflect(-v,n)),fres*mix(mix(.50,.30,uEve),mix(.9,.5,uEve),low));',
+      '  c=mix(c,world(reflect(-v,n)),fres*mix(.22,1.12,shine)*mix(mix(.50,.30,uEve),mix(.9,.5,uEve),low));',
       '  vec3 glare=normalize(mix(vec3(-.35,.62,-.7), vec3(uSunDir.x,.22,uSunDir.z), uEve));',
       '  float sp=max(dot(reflect(-v,n),glare),0.);',
-      '  c+=sunCol*(pow(sp,40.)*.13+pow(sp,9.)*.045)*mix(1.,.45,uEve);',
+      '  c+=sunCol*(pow(sp,mix(18.,60.,shine))*mix(.025,.16,shine)+pow(sp,9.)*mix(.03,.045,shine))*mix(1.,.45,uEve);',
       /* evening: the edge towards the sun catches fire */
       '  c+=albedo*vec3(3.4,1.5,.55)*uEve*smoothstep(-.06,.02,uSunDir.y)*pow(1.-clamp(dot(n,v),0.,1.),2.)*max(dot(n,normalize(vec3(-vW.x*.05,.05,-1.))),0.);',
       /* the film itself: clear where it is thin, the colour of the sea where it is deep, a lace of foam at its rim */
@@ -918,11 +920,17 @@ function start() {
       shapes.push(g);
     }
     boards.forEach(g => {
-      const map = new THREE.Texture(), pic = new Image();
+      const map = new THREE.Texture(), pic = new Image(), fine = new Image();
+      /* an even satin stands in until the surface has arrived: the page does not wait for it */
+      const surf = new THREE.DataTexture(new Uint8Array([128, 128, 86, 255]), 1, 1);
+      surf.needsUpdate = true;
       map.anisotropy = renderer.capabilities.getMaxAnisotropy();
       pics.push(new Promise(done => { pic.onload = () => { map.image = pic; map.needsUpdate = true; done(); }; pic.onerror = done; }));
-      pic.src = 'assets/board' + g.userData.shape + '.webp';
-      g.add(new THREE.Mesh(shapes[g.userData.shape], satin(map, boards.indexOf(g))));
+      pic.src = 'assets/board' + g.userData.shape + '.webp?v=2';
+      const skin = satin(map, surf, boards.indexOf(g));
+      fine.onload = () => { const t = new THREE.Texture(fine); t.anisotropy = 4; t.needsUpdate = true; skin.uniforms.surf.value = t; };
+      fine.src = 'assets/board' + g.userData.shape + '_s.webp';
+      g.add(new THREE.Mesh(shapes[g.userData.shape], skin));
     });
     return Promise.all(pics);
   }).catch(() => boards.forEach(g => scene.remove(g)));
@@ -989,7 +997,7 @@ function start() {
   film.setAttribute('playsinline', '');
   film.setAttribute('aria-hidden', 'true');
   film.preload = 'none';
-  film.src = phone ? 'assets/video/whale-small.mp4?v=2' : 'assets/video/whale.mp4?v=2';
+  film.src = phone ? 'assets/video/whale-small.mp4?v=3' : 'assets/video/whale.mp4?v=3';
   /* some phones only decode a film that is part of the page */
   film.style.cssText = 'position:fixed;left:0;top:0;width:2px;height:2px;opacity:.01;pointer-events:none;z-index:-1';
   if (phone) {
@@ -1030,7 +1038,7 @@ function start() {
   glow.setAttribute('playsinline', '');
   glow.setAttribute('aria-hidden', 'true');
   glow.preload = 'none';
-  glow.src = tallFilm ? 'assets/video/jellyfish-tall.mp4' : 'assets/video/jellyfish.mp4';
+  glow.src = tallFilm ? 'assets/video/jellyfish-tall.mp4?v=3' : 'assets/video/jellyfish.mp4?v=3';
   glow.style.cssText = film.style.cssText;
   if (phone) {
     document.body.append(glow);
