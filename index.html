@@ -569,7 +569,7 @@ function start() {
     '  n=smoothstep(.34,.95,n)*smoothstep(.22,.78,cut); return n*exp(-r*3.1)*smoothstep(.1,.6,c)*smoothstep(.0,.40,r)*2.2;',
     '}',
     'vec3 underColor(vec3 d){',
-    '  vec3 c=mix(uDeep*.30, uDeep+uScat*.60, pow(smoothstep(-.62,.34,d.y),1.25));',
+    '  vec3 c=mix(uDeep*.30, uDeep+uScat*.60, pow(smoothstep(-.54,.34,d.y),1.25));',
     '  float up=max(dot(d,normalize(vec3(-.274,.643,-.715))),0.);',
     '  return c+uScat*(pow(up,4.)*.32-.05)+uSun*(pow(up,14.)*.36);',
     '}',
@@ -836,7 +836,7 @@ function start() {
       'void main(){',
       '  vec3 d=normalize(vDir); vec3 c;',
       '  if(cameraPosition.y<0.){',
-      '    c=underColor(d)+uScat*shafts(d,60.)*.55+(uScat*1.1+uSun*.55)*beams(d)*.31+(hash(gl_FragCoord.xy)-.5)*.0025;',
+      '    float sunk=mix(.18,1.,smoothstep(-.21,.02,d.y)); c=underColor(d)+uScat*shafts(d,60.)*.55*sunk+(uScat*1.1+uSun*.55)*beams(d)*.31*sunk+(hash(gl_FragCoord.xy)-.5)*.0025;',
       '  } else {',
       '    c=skyColor(vec3(d.x,max(d.y,mix(.004,-.2,uEve)),d.z));',
       '    c+=uSun*smoothstep(.99925,.9996,dot(d,uSunDir))*6.*(1.-smoothstep(0.,.25,uEve));',
@@ -859,6 +859,198 @@ function start() {
   if (phone) { const size = bloom.setSize; bloom.setSize = (w, h) => size.call(bloom, w / 2, h / 2); }
   composer.addPass(bloom);
   composer.addPass(new FX.OutputPass());
+
+  /* going through the surface. Into the water: the plume of air that a diver drags down, which blooms, shimmers and rises again.
+     Out of it: water on a pane of glass - a sheet that tears, beads that hang, drops that run down and leave a trail.
+     Drawn over the finished picture, and only while it lasts */
+  const splash = (() => {
+    const u = { uPic: { value: null }, uWet: { value: null }, uT: { value: 9 }, uUp: { value: 0 }, uPow: { value: 1 }, uSeed: { value: 0 }, uRes2: { value: new THREE.Vector2(1, 1) }, uSunny: { value: new THREE.Vector3(1, 1, 1) }, uLate: { value: 0 } };
+    const NOISE = [
+      'float h1(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }',
+      'float vn(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*f*(f*(f*6.-15.)+10.); return mix(mix(h1(i),h1(i+vec2(1,0)),f.x),mix(h1(i+vec2(0,1)),h1(i+vec2(1,1)),f.x),f.y); }',
+      'float fb(vec2 p){ float v=0.,a=.5; for(int i=0;i<' + (phone ? 4 : 5) + ';i++){ v+=a*vn(p); p=mat2(1.6,1.2,-1.2,1.6)*p+3.1; a*=.5; } return v; }'
+    ].join('\n');
+    const HEAD = 'uniform sampler2D uPic,uWet; uniform float uT,uUp,uPow,uSeed,uLate; uniform vec2 uRes2; uniform vec3 uSunny; varying vec2 vAt;\n' + NOISE + '\nvec3 at(vec2 p){ p=abs(p); p=1.-abs(1.-p); return texture2D(uPic,clamp(p,.002,.998)).rgb; }';
+    /* how deep the head of the plume has got; shared by the haze and the bubbles */
+    const FALL = 'float fall(float s){ return .64-1.04*(1.-exp(-6.2*s)); }';
+    const sheet = body => { const m = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ uniforms: u, depthTest: false, depthWrite: false, toneMapped: false,
+      vertexShader: 'varying vec2 vAt; void main(){ vAt=uv; gl_Position=vec4(position.xy,0.,1.); }', fragmentShader: HEAD + '\n' + body.join('\n') })); m.frustumCulled = false; return m; };
+
+    /* ---- into the water ---- */
+    const dive = sheet([FALL,
+      /* stirred water: a slow, wide swaying of what lies behind it. Low and smooth, so that it never folds into lines */
+      'float haze(vec2 p, float t){ mat2 T=mat2(.80,.60,-.60,.80); vec2 q=T*(p*3.1-vec2(0.,t*.75))+uSeed; return vn(q)*.72+vn(T*q*1.9+vec2(4.,-t*.5))*.28; }',
+      'void main(){',
+      '  float asp=uRes2.x/uRes2.y, t=uT; vec2 p=(vAt-.5)*vec2(asp,1.);',
+      /* the fall itself: for an instant everything is drawn out downwards, and the light still bends in the stirred water */
+      '  float still=uPow*smoothstep(.0,.45,t)*(1.-smoothstep(.9,2.6,t)), e=.02; vec2 o=vec2(0.); float veil=0.;',
+      '  if(still>.003){ o=vec2(haze(p+vec2(e,0.),t)-haze(p-vec2(e,0.),t),haze(p+vec2(0.,e),t)-haze(p-vec2(0.,e),t))/(2.*e)*.0085*still; veil=(fb(p*vec2(1.5,1.1)-vec2(uSeed,t*.45))-.47)*still; }',
+      '  float rush=.17*exp(-t*8.)*uPow; vec3 c=at(vAt+o); if(rush>.004){ for(int i=1;i<8;i++) c+=at(vAt+o+vec2(0.,(float(i)/7.-.35)*rush)); c/=8.; }',
+      '  vec3 plain=c; c*=1.+veil*.34; p+=o;',
+      /* overhead it is the real surface that is stirred: its own light glints more, and thin air lies under it over the whole width. No pattern of its own */
+      '  float d=p.y+.16; if(d>.02&&t<2.6){ float calm=smoothstep(0.,.10,t)*(1.-smoothstep(.35,2.5,t))*uPow, high=smoothstep(.02,.62,d); float l=dot(c,vec3(.25,.5,.25));',
+      '    c+=c*smoothstep(.22,.75,l)*.30*high*calm; vec2 g=vec2(p.x/(d+.12),.42/(d+.12)); float thin=fb(g*vec2(1.3,2.6)+vec2(uSeed,t*.5)+(fb(g*2.+t*.3)-.5)*.6); c=mix(c,c*1.10+vec3(.07,.13,.14),clamp(high*calm*(.10+.85*smoothstep(.25,.85,thin)),0.,.6)); }',
+      '  vec3 top_=max(c-.62,0.); c=max(min(c,plain),min(c,vec3(.62))+.30*(1.-exp(-top_/.30)));',
+      '  gl_FragColor=vec4(c,1.);',
+      '}']);
+
+    const n = phone ? 9000 : 25000, puffs = phone ? 70 : 210, r = new Float32Array(n * 4), q = new Float32Array(n * 3);
+    for (let i = 0; i < r.length; i++) r[i] = Math.random();
+    /* the first of them are not bubbles but soft billows: the milky body of the cloud */
+    for (let i = 0; i < n; i++) r[i * 4 + 3] = i < puffs ? .995 : r[i * 4 + 3] * .98;
+    for (let i = 0; i < q.length; i++) q[i] = (Math.random() + Math.random() + Math.random()) / 1.5 - 1;
+    const air = new THREE.Points(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(q, 3)).setAttribute('aR', new THREE.BufferAttribute(r, 4)), new THREE.ShaderMaterial({
+      uniforms: u, depthTest: false, depthWrite: false, toneMapped: false, transparent: true, premultipliedAlpha: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
+      vertexShader: [
+        'attribute vec4 aR; uniform float uT,uPow,uSeed; uniform vec2 uRes2; varying float vA,vPx,vK,vPuff; varying vec4 vS; varying vec2 vAt;', FALL,
+        'float h(float x){ return fract(sin(x*91.17+uSeed)*4375.85); }',
+        /* torn off the falling head at a moment of its own, carried on for a little, spread, then up it goes - the bigger the faster */
+        /* eddies: neighbours are carried the same way */
+        'vec2 eddy(vec2 p, float t){ vec2 q=p+vec2(uSeed*.37,-t*.13); vec2 v=vec2(cos(q.y*7.1+sin(q.x*4.3+t*.7)*1.2+uSeed)*1.0,sin(q.x*6.3+cos(q.y*3.9-t*.6)*1.3+uSeed*1.7)*.8); q+=v*.03; return v+.45*vec2(cos(q.y*15.+t*1.1+uSeed*2.),sin(q.x*13.7-t*.9)); }',
+        'vec2 drift(vec2 p, float a, float t){ float go=a*a/(a+.55); p+=eddy(p,t)*.040*go; p+=eddy(p,t+.8)*.040*go; p+=eddy(p,t+1.6)*.030*go; return p; }',
+        'vec2 way(float t, float asp, float big){',
+        '  if(aR.w<.17){ float a=max(t-.03-.20*aR.x,0.), go=1.-exp(-a*2.6), f=.55+.9*h(aR.x*31.+aR.y*17.), k=floor(aR.y*7.); vec2 p=vec2(position.x*.34*max(asp,.7)+(h(k)-.5)*1.05*asp,-.34+position.y*.24+(h(k+9.)-.5)*.42); p+=vec2(p.x*.55,1.25*f*(.6+.7*h(k+60.)))*go+vec2(0.,(.10+.26*big)*a); return drift(p,a*1.3,t); }',
+        /* a curtain rather than a column: air is carried down everywhere, here deeper and there less, without an edge */
+        '  bool soft=aR.w>.99; float s=.36*aR.x, a=max(t-s,0.), out_=1.-exp(-a*3.4), x0=(h(aR.y*41.+aR.x*7.)-.5)*1.25*asp, c0=x0*3.1/max(asp,.8);',
+        '  float n1=sin(c0*1.9+uSeed)*.5+sin(c0*3.7-uSeed*1.7)*.3+sin(c0*7.3+uSeed*2.3)*.2, deep=.50+.24*n1+.34*h(aR.z*19.+aR.x*3.);',
+        '  vec2 p=vec2(x0,.66-(.66-fall(s))*deep); p.x+=position.x*(soft?.16:.12)*(.3+out_); p.y+=position.y*.24*(.25+out_)-.13*out_*aR.y;',
+        '  p.y+=(.08+.07*aR.w+.34*big)*(a-(1.-exp(-a*2.0))/2.0); return drift(p,a*1.35,t);',
+        '}',
+        'void main(){',
+        '  float asp=uRes2.x/uRes2.y, z=aR.w<.17?mix(.7,1.9,aR.w*aR.w*34.):mix(.62,1.2,aR.w*aR.w), big=pow(aR.z,aR.w<.17?10.:30.), s=aR.w<.17?.03+.20*aR.x:.36*aR.x, age=uT-s, life=h(aR.z*77.+aR.y*13.), end=aR.w<.17?1.0+1.3*life:1.2+1.6*life, old=clamp(age/end,0.,1.), ebb=1.-old*old*(3.-2.*old);',
+        '  vec2 A=way(uT,asp,big), B=way(max(uT-.014,s),asp,big); vec2 go=(A-B)*uRes2.y; float rad=(aR.w>.99?.060+.085*aR.z:(.00085+.0010*aR.y+' + (phone ? '.0055' : '.0075') + '*big)*z*mix(.45,1.,ebb)), wide=max(rad*uRes2.y*2.,1.25), len=min(length(go),wide*.9+uRes2.y*.006)*(1.-smoothstep(.35,.9,big))*step(aR.w,.99), size=len+wide*1.25+2.;',
+        '  vPx=wide; vK=aR.y*50.+aR.w*9.; vS=vec4(len>.01?normalize(go):vec2(0.,1.),wide/size,len/size); vA=step(0.,age)*smoothstep(0.,.05,age)*ebb*(1.-smoothstep(2.6,3.15,uT))*mix(.65,1.,uPow)*mix(1.,.72,smoothstep(1.4,1.9,z))*(aR.w<.17?mix(.55,.90,big):.80)/(1.+len/wide*.35);',
+        '  vec2 at=A*2./vec2(asp,1.); vAt=at*.5+.5; gl_Position=vec4(at,0.,1.); vPuff=aR.w>.99?1.:0.; if(vPuff>.5){ float grow=1.45+.75*(1.-exp(-age*2.2)); wide*=grow; size=wide; vS=vec4(0.,1.,1.,0.); vPx=wide; vA=step(0.,age)*smoothstep(0.,.42,age)*exp(-age*.95)*(1.-smoothstep(1.3,3.0,uT))*mix(.65,1.,uPow); } gl_PointSize=min(size,800.); if(vA<=.003) gl_Position=vec4(9.);',
+        '}'].join('\n'),
+      fragmentShader: [
+        'uniform sampler2D uPic; uniform float uT; uniform vec3 uSunny; varying float vA,vPx,vK,vPuff; varying vec4 vS; varying vec2 vAt;', NOISE,
+        'void main(){ vec2 m=gl_PointCoord-.5; m.y=-m.y;',
+        '  if(vPuff>.5){ vec2 f=m*2.; float d0=length(f); if(d0>1.) discard; vec2 w=f*1.7+vK; float a0=vn(w+vn(w*1.9+uT)*1.3)*.6+vn(w*2.7+vK)*.4, body=(1.-d0*d0)*(1.-d0*d0)*smoothstep(.05,1.05,a0+.28*(1.-d0)); vec3 water=texture2D(uPic,vec2(clamp(vAt.x,.05,.95),.72)).rgb*1.3+vec3(.02,.09,.10); vec3 k=mix(water,vec3(.74,.94,.97),clamp(.46+f.y*.42-f.x*.16+(vAt.y-.5)*.8,.08,.96)); float a=body*vA*.185; gl_FragColor=vec4(k*a,a); return; }',
+        '  float real=smoothstep(5.,9.,vPx);',
+        '  vec3 sky=texture2D(uPic,vec2(vAt.x,.93)).rgb; float al=dot(m,vS.xy), ac=dot(m,vec2(-vS.y,vS.x)); al=sign(al)*max(abs(al)-vS.w*.5,0.); vec2 b=vec2(al,ac)/(vS.z*.5); float d=length(b);',
+        /* bigger ones are flattened and never quite round, and one sees through them */
+        '  vec2 g=m/(vS.z*.5); float an=atan(g.y,g.x), wob=.86+.15*sin(an*2.+vK+uT*8.)+.10*sin(an*3.-vK*1.7-uT*11.)+.05*sin(an*5.+vK*2.3); g*=vec2(.92,1.20); float D=length(g)/wob; d=mix(d,D,real); if(d>1.) discard;',
+        '  float dot_=1.-smoothstep(.25,1.,d); vec3 fine=mix(sky*1.2,vec3(.90,.985,1.),.66);',
+        '  float rim=smoothstep(.62,.93,d)*(1.-smoothstep(.93,1.,d)), up=g.y/max(D*wob,.001); vec3 thru=texture2D(uPic,clamp(vAt+vec2(-g.x,-g.y)*.05+vec2(0.,.10),.01,.99)).rgb*1.12;',
+        '  float hi=smoothstep(.30,.0,length(g-vec2(-.34,.42)))+.45*smoothstep(.22,.0,length(g-vec2(.30,-.46))); vec3 glass=mix(thru,mix(sky*.55,vec3(.90,.99,1.),smoothstep(-.7,.6,up)),rim*.85)+uSunny*hi*.75;',
+        '  glass=mix(glass,mix(sky*.62,vec3(.93,.99,1.),smoothstep(-.55,.45,up*d+.25*sin(g.x*5.+vK)*d+.12)),.62)+uSunny*hi*.25;',
+        '  float a=mix(dot_*.88,.74*(1.-smoothstep(.62,1.,d)),real)*vA; gl_FragColor=vec4(mix(fine,glass,real)*a,a); }'
+      ].join('\n')
+    }));
+    air.frustumCulled = false; air.renderOrder = 1;
+
+    /* ---- out of the water: how thick the water lies on the glass goes into a small picture of its own ---- */
+    const MOST = phone ? 170 : 330, BLOBS = 3, drop = [], where = new Float32Array(MOST * BLOBS * 3), size_ = new Float32Array(MOST * BLOBS * 2), rnd = Math.random;
+    const lie = new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(where, 3).setUsage(THREE.DynamicDrawUsage)).setAttribute('aSize', new THREE.BufferAttribute(size_, 2).setUsage(THREE.DynamicDrawUsage));
+    /* the film draws back from above; what it leaves behind pulls itself together into beads */
+    const back = y => .07 + .74 * Math.pow(Math.min(1, Math.max(0, (.62 - y) / 1.30)), .8);
+    const bead = (x, y, r, at) => ({ x, y, r, at, v: 0, slip: 0, gone: 0, hold: .0105 + .0075 * rnd(), wait: rnd() * .5, next: .02, turn: rnd() * 6.3, lobe: [rnd() * 6.3, .35 + rnd() * .45, rnd() * 6.3, .25 + rnd() * .4], end: 1.4 + 1.1 * rnd() });
+    const wetGlass = asp => {
+      drop.length = 0;
+      const many = (phone ? 56 : 115) * Math.min(1, .45 + asp * .35);
+      for (let i = 0; i < many; i++) { const y = rnd() * 1.04 - .52; drop.push(bead((rnd() - .5) * asp, y, (phone ? .8 : 1) * (i < many * .05 ? .0115 + .005 * rnd() : .0014 + .0085 * Math.pow(rnd(), 3.4)), back(y) + rnd() * .10)); }
+    };
+    /* gravity against the hold of the glass: small beads stay, heavy ones let go, swallow what lies in their way, slow down and leave a little behind */
+    const runGlass = (t, dt, asp) => {
+      const steps = Math.min(4, Math.max(1, Math.ceil(dt / .012))), h = Math.min(dt, .05) / steps;
+      for (let k = 0; k < steps; k++) for (let i = 0; i < drop.length; i++) {
+        const d = drop[i]; if (d.gone || t < d.at + .16 + d.wait) continue;
+        const pull = d.r / d.hold - 1;
+        if (pull <= 0 && d.v < .004) { d.v = 0; continue; }
+        d.turn += h * (2 + 5 * rnd());
+        const grip = 5.5 + 7 * Math.max(0, Math.sin(d.turn * .9 + d.y * 23));
+        d.v += h * (2.6 * Math.max(-.6, pull) - grip * d.v); if (d.v < 0) d.v = 0;
+        const go = d.v * h; d.y -= go; d.slip += (Math.sin(d.y * 31 + d.turn) * .16 * d.v - d.slip) * Math.min(1, h * 9); d.x += d.slip * h; d.next -= go;
+        if (d.next < 0 && drop.length < MOST) { const m = d.r * (.10 + .20 * rnd() * rnd()); d.next = .008 + .045 * rnd() * rnd(); if (m > .0011) { const b = bead(d.x + (rnd() - .5) * d.r * .5, d.y + d.r * 1.5, m, t - 1); b.hold = 1; drop.push(b); } d.r *= .994; }
+        for (let j = 0; j < drop.length; j++) { const o = drop[j]; if (o === d || o.gone || t < o.at) continue; const dx = o.x - d.x, dy = o.y - d.y, reach = (d.r + o.r) * .82; if (dy < d.r && dx * dx + dy * dy < reach * reach) { o.gone = 1; d.r = Math.min(.021, Math.cbrt(d.r ** 3 + o.r ** 3)); d.x += dx * Math.min(.5, o.r / d.r * .4); } }
+      }
+      let n_ = 0; const put = (x, y, r, high) => { where[n_ * 3] = x / asp * 2; where[n_ * 3 + 1] = y * 2; size_[n_ * 2] = r; size_[n_ * 2 + 1] = high; n_++; };
+      for (const d of drop) {
+        const a = t - d.at; if (d.gone || a < 0 || n_ > where.length / 3 - 5) continue;
+        /* it lands flat, draws together, and dries away at the end */
+        const pullIn = 1 + .55 * Math.exp(-a * 15) * Math.cos(a * 24), dry = Math.max(0, 1 - Math.max(0, t - d.end) / .55), R = d.r * pullIn * Math.sqrt(dry), high = Math.min(1, a / .05) * (.62 + .38 * Math.min(1, a / .16));
+        if (R < .0005) continue;
+        put(d.x, d.y, R, high);
+        const go = Math.min(1, d.v / .05); if (go > .02) { const l = Math.min(1, d.v / .22) * d.r * 1.7; put(d.x - d.slip * .012, d.y + l * .75, R * .74 * go, high); put(d.x - d.slip * .03, d.y + l * 1.5, R * .46 * go, high); }
+        if (go < .98 && d.r > .0026) { const q_ = d.lobe, s_ = 1 - go; put(d.x + Math.cos(q_[0]) * R * .62, d.y + Math.sin(q_[0]) * R * .55, R * (.45 + q_[1] * .5) * s_, high); put(d.x + Math.cos(q_[2]) * R * .5, d.y - R * .45, R * (.5 + q_[3] * .5) * s_, high); }
+      }
+      lie.setDrawRange(0, n_); lie.attributes.position.needsUpdate = lie.attributes.aSize.needsUpdate = true;
+    };
+    const drops = new THREE.Points(lie, new THREE.ShaderMaterial({
+      uniforms: u, depthTest: false, depthWrite: false, toneMapped: false, transparent: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor,
+      vertexShader: 'attribute vec2 aSize; uniform vec2 uRes2; varying float vH; void main(){ vH=aSize.y; gl_PointSize=min(aSize.x*uRes2.y*3.5,160.); gl_Position=vec4(position.xy,0.,1.); }',
+      fragmentShader: 'varying float vH; void main(){ vec2 m=(gl_PointCoord-.5)*2.; float d=dot(m,m); if(d>1.) discard; d=1.-d; gl_FragColor=vec4(d*d*vH,0.,0.,0.); }'
+    }));
+    drops.frustumCulled = false; drops.renderOrder = 1;
+
+    const pane = sheet([
+      'float wet(vec2 p){ return texture2D(uWet,p).r; }',
+      'float dome(float h){ float x=max(h-.20,0.); return sqrt(x/(x+.95)); }',
+      'float flow(vec2 p, float t){ vec2 q=vec2(p.x+uSeed,p.y*.62+t*.85+t*t*.9); q.x+=(vn(q*vec2(1.7,1.3))-.5)*.5; return vn(q*vec2(3.1,2.0))*.72+vn(q*vec2(7.0,3.6)+4.)*.28; }',
+      'void main(){',
+      '  float asp=uRes2.x/uRes2.y, t=uT; vec2 e=vec2(1.3/uRes2.y,0.), a=vec2(1./asp,1.); float h=wet(vAt), H=dome(h);',
+      '  vec2 g=vec2(dome(wet(vAt+e.xy*a))-dome(wet(vAt-e.xy*a)),dome(wet(vAt+e.yx*a))-dome(wet(vAt-e.yx*a)))/(2.*e.x);',
+      '  float w=smoothstep(.20,.30,h), sl=length(g);',
+      /* the surface sinks across the pane. Above it a film still drains away, below it one is still in the water */
+      '  vec2 p=(vAt-.5)*vec2(asp,1.); float gone=clamp(t/.74,0.,1.), slosh=min(1.,t*7.)*(1.-.45*gone), tip=sin(t*7.5+uSeed)*.075*min(1.,t*5.)*(1.-.6*gone); float L=.62-1.32*pow(gone,1.2)+tip*p.x/max(asp,1.)+slosh*(.034*sin(p.x*3.1+uSeed+t*7.)+.016*sin(p.x*6.7-uSeed*1.3-t*11.)+.034*(vn(vec2(p.x*2.3+uSeed,t*3.))-.5)+.013*(vn(vec2(p.x*9.+uSeed,t*7.))-.5)+.005*(vn(vec2(p.x*27.-uSeed,t*12.))-.5)); float dep=L-p.y;',
+      '  float film=dep>0.?1.:exp(dep*3.6)*(1.-smoothstep(.72,1.05,t)); film*=1.-smoothstep(1.0,1.2,t); vec2 run=vec2(0.); float sheen=0.;',
+      '  if(film>.004){ float k=.006, f0=flow(p,t), fx=flow(p+vec2(k,0.),t)-flow(p-vec2(k,0.),t), fy=flow(p+vec2(0.,k),t)-f0; run=vec2(fx*.5,fy)/k*film*.0090; sheen=clamp((fx*-.35+fy*.8)/k*.04,-.07,.10)*film*step(dep,0.); }',
+      '  if(dep<=0.) run.y+=exp(dep*30.)*.016*(1.-smoothstep(.72,.9,t));',
+      '  float soft=.0065*film+.0014*(1.-smoothstep(.3,1.0,t)); vec2 vq=vAt+run*a; vec3 c=at(vq); if(soft>.0002){ vec3 b=c; for(int i=0;i<10;i++){ float k=float(i)*2.399; b+=at(vq+vec2(cos(k),sin(k)*1.5)*a*soft*sqrt((float(i)+.7)/10.)); } c=b/11.; } c*=1.+sheen;',
+      /* the water below the line: the same green depth one has just come from, with the evening faintly through it */
+      '  if(dep>-.02&&t<.80){ vec3 sea_=mix(vec3(.0,.15,.19),vec3(.10,.44,.52),smoothstep(-.05,.62,vAt.y+.10*(vn(vec2(p.x*2.+uSeed,p.y*3.+t))-.5))); vec2 sun=p-vec2(-.24*asp,.62); float ang=atan(sun.x,-sun.y); sea_+=vec3(.27,.27,.25)*exp(-length(sun*vec2(.8,1.1))*2.3)+vec3(.055,.075,.075)*(vn(vec2(ang*13.+uSeed,t))*.6+vn(vec2(ang*29.-uSeed,2.+t))*.4-.45)*smoothstep(.02,.35,length(sun))*smoothstep(1.2,.3,length(sun)); sea_*=vec3(.42,.86,1.02); if(uLate>.5){ float hgt=vAt.y+.10*(vn(vec2(p.x*2.+uSeed,p.y*3.+t))-.5), glow=exp(-length(sun*vec2(.7,1.))*1.7); sea_=mix(mix(vec3(.060,.075,.165),vec3(.255,.205,.310),smoothstep(-.05,.60,hgt)),vec3(.47,.31,.36),smoothstep(.45,1.15,hgt)); sea_+=vec3(.34,.20,.08)*glow+vec3(.13,.08,.05)*(vn(vec2(ang*13.+uSeed,t))*.6+vn(vec2(ang*29.-uSeed,2.+t))*.4-.45)*smoothstep(.02,.35,length(sun))*smoothstep(1.2,.3,length(sun)); }',
+      '    float lip=vn(vec2(p.x*5.3+uSeed,t*3.+4.)); sea_=mix(sea_,c*mix(vec3(.42,.80,.88),vec3(.80,.66,.78),uLate),.12+.20*gone); sea_+=mix(vec3(.10,.17,.17),vec3(.24,.13,.08),uLate)*exp(-max(dep,0.)*15.)-vec3(.05,.08,.08)*exp(-pow((dep-.010-.008*lip)/(.005+.007*lip),2.))*(.3+.7*lip);',
+      '    for(int i=0;i<2;i++){ float f=i<1?46.:88.; vec2 b=vec2(p.x+(vn(vec2(p.y*7.,t*3.+float(i)))-.5)*.03,p.y-t*(.22+.1*float(i)))*f, id=floor(b); float k1=h1(id+uSeed), k2=h1(id+uSeed+17.); vec2 m=fract(b)-.5-(vec2(k2,h1(id+5.))-.5)*.6; sea_+=mix(vec3(.30,.42,.42),vec3(.62,.42,.32),uLate)*smoothstep(.08+.13*k2*k2,.02,length(m*vec2(1.,1.25)))*step(.86,k1)*smoothstep(.42,.72,vn(p*vec2(3.1,4.)+uSeed+vec2(0.,-t)))*exp(-max(dep,0.)*(9.+14.*k2))*.50; } float in_=smoothstep(-.0035-.004*lip,.0025,dep); c=mix(c,sea_,in_); c+=uSunny*.26*exp(-pow((dep+.004)/(.0022+.0035*lip),2.))*smoothstep(.35,.95,lip); }',
+      /* a drop throws a faint shade below itself */
+      '  c*=1.-.11*smoothstep(.16,.42,wet(vAt+vec2(-.0015,.0045)*a))*(1.-w);',
+      /* in the water the world stands on its head */
+      '  vec2 o=g/(1.+sl*.014)*.0038; vec3 in_=at(vq+o*a); in_=mix(in_,c,.18)*1.03+.012; float edge=smoothstep(40.,190.,sl);',
+      '  in_*=1.-.34*edge*smoothstep(-.35,.8,g.y/max(sl,.001)*-1.); vec3 nn=normalize(vec3(-g*.032,1.));',
+      '  float hi=pow(max(dot(nn,normalize(vec3(-.42,.60,.68))),0.),46.), lo=pow(max(dot(nn,normalize(vec3(.34,-.62,.70))),0.),22.); in_+=uSunny*(hi*.55+lo*.10);',
+      '  c=mix(c,in_,w); gl_FragColor=vec4(c,1.);',
+      '}']);
+
+    const stage = new THREE.Scene(), glass = new THREE.Scene();
+    stage.add(dive, air, pane); glass.add(drops);
+    const film = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, format: THREE.RGBAFormat, depthBuffer: false, generateMipmaps: false });
+    u.uWet.value = film.texture;
+    const old = new THREE.Color(); let told = 0;
+    const LAST = [3.2, 3.0];
+    const pass = {
+      enabled: false, needsSwap: true, clear: false, renderToScreen: false, setSize() {}, dispose() {},
+      render(gl, write, read) {
+        const out = u.uUp.value > .5; u.uPic.value = read.texture; dive.visible = air.visible = !out; pane.visible = out;
+        if (out) { const h = Math.min(read.height, 1100), w = Math.round(h * read.width / read.height); if (film.width !== w || film.height !== h) film.setSize(w, h); u.uRes2.value.set(w, h); gl.setRenderTarget(film); gl.getClearColor(old); const oa = gl.getClearAlpha(); gl.setClearColor(0, 0); gl.clear(true, false, false); gl.setClearColor(old, oa); runGlass(u.uT.value, Math.max(0, u.uT.value - told), w / h); told = u.uT.value; gl.render(glass, camera); }
+        u.uRes2.value.set(read.width, read.height); gl.setRenderTarget(this.renderToScreen ? null : write); gl.render(stage, camera);
+      }
+    };
+    let was = null, ready = true, speed = 0, ago = 9, tried = 0;
+    return {
+      /* the water has cleared again after a dive */
+      get clear() { return u.uUp.value > .5 || ago > .8; },
+      pass, u, ready: () => { if (!tried) tried = 1; },
+      move(y, dt) {
+        if (was === null) was = y;
+        const v = (y - was) / Math.max(dt, .004);
+        speed += (v - speed) * .4;
+        if (Math.abs(y) > .9) ready = true;
+        const down = was > .1 && y <= .1, up = was < -.04 && y >= -.04;
+        if (dt > 0 && (down || up) && (ready || (u.uUp.value > .5) !== up)) {
+          ready = false; ago = 0; u.uUp.value = up ? 1 : 0; u.uSeed.value = Math.random() * 40;
+          u.uPow.value = Math.min(1, Math.max(.45, .4 + Math.abs(speed) * .07));
+          /* the shoal comes in just as the air clears, ahead of the whale, and is gone before the jellyfish */
+          if (up) { told = 0; wetGlass(innerWidth / innerHeight); }
+          if (down) { uWay.value = Math.ceil((uWay.value * .05 + .9 - 1.86) / Math.PI) * Math.PI / .05 + (1.86 - .9) / .05; hurry = 0; }
+          u.uSunny.value.set(1, .97, .90).lerp(va.set(1, .78, .56), sea.uEve.value > 0 ? 1 : 0); u.uLate.value = sea.uEve.value > 0 ? 1 : 0;
+        } else ago += dt;
+        was = y; u.uT.value = ago;
+        pass.enabled = ago < LAST[u.uUp.value > .5 ? 1 : 0];
+        /* both once ahead of time, unseen, so that the first splash does not stutter */
+        if (!pass.enabled && tried > 0 && tried < 3) { u.uT.value = 8; u.uUp.value = tried - 1; tried++; pass.enabled = true; }
+      }
+    };
+  })();
+  composer.addPass(splash.pass);
 
   function renderScene() {
     simulate();
@@ -1032,10 +1224,10 @@ function start() {
   for (let i = 0; i < FISH; i++) { place.set([bell() * (phone ? 9 : 7.5), bell(), bell(), Math.random()], i * 4); kind.set([.34 + Math.random() * .20, Math.random()], i * 2); }
   fishGeo.setAttribute('aAt', new THREE.InstancedBufferAttribute(place, 4)).setAttribute('aKind', new THREE.InstancedBufferAttribute(kind, 2));
   fishGeo.instanceCount = FISH;
-  const uWay = { value: 0 };
+  const uWay = { value: 0 }, uSeen = { value: 1 };
   let hurry = 1;
   const fish = new THREE.Mesh(fishGeo, new THREE.ShaderMaterial({
-    uniforms: { ...sea, uWay }, side: THREE.DoubleSide,
+    uniforms: { ...sea, uWay, uSeen }, side: THREE.DoubleSide,
     vertexShader: [
       'uniform float uTime, uWay; attribute vec4 aAt; attribute vec2 aKind; varying vec3 vN, vW; varying float vY, vSeed;',
       'vec3 way(float u){ return vec3(' + (phone ? '11.' : '21.') + '*sin(u*.050+.9)+2.2*sin(u*.13), -6.6+1.4*sin(u*.071+1.)+.6*sin(u*.19), -11.+6.*cos(u*.050+.9)+1.2*sin(u*.11)); }',
@@ -1052,7 +1244,7 @@ function start() {
       '}'
     ].join('\n'),
     fragmentShader: COMMON + '\n' + [
-      'varying vec3 vN, vW; varying float vY, vSeed;',
+      'uniform float uSeen; varying vec3 vN, vW; varying float vY, vSeed;',
       'void main(){',
       '  vec3 v=vW-cameraPosition; float dist=length(v); v/=dist; vec3 n=normalize(vN); if(dot(n,v)>0.) n=-n;',
       '  vec3 L=normalize(vec3(-.274,.643,-.715)); float up=n.y*.5+.5;',
@@ -1062,7 +1254,7 @@ function start() {
       '  vec3 m=reflect(v,n); float flash=pow(max(dot(m,L),0.),5.);',
       '  vec3 c=side*light*1.9+vec3(.50,.86,.90)*flash*(.6+1.*vSeed)*(.25+1.6*net)*step(vY,.09);',
       '  c=mix(c,underColor(v),1.-exp(-dist*.036));',
-      '  gl_FragColor=vec4(c,1.);',
+      '  gl_FragColor=vec4(c,uSeen);',
       '  #include <tonemapping_fragment>',
       '  #include <colorspace_fragment>',
       '}'
@@ -1070,6 +1262,45 @@ function start() {
   }));
   fish.frustumCulled = false;
   scene.add(fish);
+
+  /* the coral reef in the distance: modelled and rendered in Blender from where the visitor floats, so it stands on two upright walls (70 and 150 away): coral slopes on both sides, one behind the other, and between them nothing but deep water in true perspective
+     and shifts a little against itself as the view moves. Colour above, below it how much of each coral still reaches the eye through the water */
+  const reefTall = phone && innerHeight > innerWidth;
+  const reef = [
+    { src: 'assets/reef-far.webp', w: 314, y: [-54, 0], x: 1, z: -139, clear: .34, foot: [-50, -20], gain: 1 / 2.5 },
+    { src: reefTall ? 'assets/reef-phone.webp' : 'assets/reef.webp', w: reefTall ? 44.1 : 146, y: [-30, -1], x: 1, z: -59, clear: .92, foot: [-28, -13], gain: 1 / 2.3 }
+  ].map(p => {
+    const map = new THREE.Texture(), wall = new THREE.Mesh(new THREE.PlaneGeometry(p.w, p.y[1] - p.y[0]), new THREE.ShaderMaterial({
+      uniforms: { ...sea, uPic: { value: map }, uClear: { value: 0 } }, transparent: true, depthWrite: false,
+      vertexShader: 'varying vec2 vAt; varying vec3 vW; void main(){ vAt=uv; vec4 w=modelMatrix*vec4(position,1.); vW=w.xyz; gl_Position=projectionMatrix*viewMatrix*w; }',
+      fragmentShader: COMMON + '\n' + [
+        'uniform sampler2D uPic; uniform float uClear; varying vec2 vAt; varying vec3 vW;',
+        'void main(){',
+        '  float y=clamp(vAt.y,.004,.996)*.5; float a=texture(uPic,vec2(vAt.x,y)).g; a*=a*mix(.07,1.,smoothstep(' + p.foot[0].toFixed(1) + ',' + p.foot[1].toFixed(1) + ',vW.y)); if(a<.002) discard; /* the slopes are lost in the dark blue on their way down */',
+        '  vec3 k=pow(texture(uPic,vec2(vAt.x,y+.5)).rgb,vec3(2.2))*' + p.gain.toFixed(4) + ';',
+        /* red is lost on the way; the ripples of light from the surface wander over the corals */
+        '  vec2 at=vec2(vW.x,vW.y*2.6+vW.z)+vec2(.43,1.1)*6.; vec2 nb=textureLod(uSB,at/11.3,3.2).zw, na=textureLod(uSA,at/67.,2.5).zw; float net=clamp(.55+(nb.x+nb.y)*2.4+(na.x+na.y)*2.,.25,1.8);',
+        '  float l=dot(k,vec3(.25,.55,.20)); vec3 hue=clamp(k/max(l,.004),.45,2.2); k=vec3(l*mix(.75,1.15,smoothstep(.02,.18,l)));',
+        '  vec3 c=k*(uDeep*3.+uScat*(2.6+2.2*net)+mix(uSun,dot(uSun,vec3(.3,.5,.2))*vec3(.6,1.,1.1),.6)*(.55+1.5*net*smoothstep(.05,.30,l)))*2.2; c=c*mix(vec3(1.),hue,.62)+l*hue*vec3(.95,.32,.44)*(.55+.45*net)+uScat*.12+uDeep*.22; /* the water in front fills the shade with blue */',
+        '  gl_FragColor=vec4(c,a*uClear*smoothstep(0.,.05,vAt.x)*smoothstep(1.,.95,vAt.x));',
+        '  #include <tonemapping_fragment>',
+        '  #include <colorspace_fragment>',
+        '}'
+      ].join('\n')
+    }));
+    map.anisotropy = 2;
+    wall.position.set(p.x, (p.y[0] + p.y[1]) / 2, p.z);
+    wall.renderOrder = -1; /* behind everything that floats or swims */
+    wall.visible = false;
+    scene.add(wall);
+    return { ...p, map, wall, shown: 0, ready: false };
+  });
+  const askReef = () => reef.forEach(p => {
+    const use = (pic, flip) => { p.map.flipY = flip; p.map.image = pic; p.map.needsUpdate = true; renderer.initTexture(p.map); p.ready = true; };
+    const plain = () => { const pic = new Image(); pic.onload = () => use(pic, true); pic.src = p.src; };
+    if (!window.createImageBitmap) return plain();
+    fetch(p.src).then(a => a.blob()).then(b => createImageBitmap(b, { imageOrientation: 'flipY', premultiplyAlpha: 'none', colorSpaceConversion: 'none' })).then(pic => use(pic, false)).catch(plain);
+  });
 
   /* what floats in the water: fine specks everywhere, and now and then a small loose swarm of tiny bubbles that sets off from a new spot each time */
   const N = phone ? 540 : 1300, pos = new Float32Array(N * 3), bSize = new Float32Array(N), bSeed = new Float32Array(N), burst = new Float32Array(N);
@@ -1383,6 +1614,8 @@ function start() {
   const fetchFilm = v => { if (v.preload === 'none') { v.preload = 'auto'; v.load(); } };
   const prepare = () => {
     askDusk();
+    askReef();
+    splash.ready();
     fetchFilm(film);
     fetchWakes().then(() => renderer.compileAsync(glass, camera)).then(() => { warm = 1; });
   };
@@ -1397,7 +1630,7 @@ function start() {
     if (scrollY > h * (phone ? .05 : .4)) fetchFilm(film);
     const under = camera.position.y < -1.5, open = under && scrollY > from && scrollY < deep.offsetTop + h * 2.4;
     if (swimming && !under) { swimming = false; film.pause(); }
-    if (!swimming && !drifting && open && ready && scrollY < deep.offsetTop + h * 1.9) {
+    if (!swimming && !drifting && open && ready && splash.clear && scrollY < deep.offsetTop + h * 1.9) {
       swimming = true; ready = false; follow = true; late = part > .9; pace = late ? 1.3 : 1 + part * 4; swim.uShow.value = 0;
       film.currentTime = at = start0 + (late ? .4 : Math.min(1.6, part * 5));
       byHand = false;
@@ -1422,7 +1655,7 @@ function start() {
     }
     const n = Math.min(1, film.currentTime / length / .6);
     swim.uNear.value = n * n * (3 - 2 * n);
-    swim.uShow.value = Math.min(1, Math.max(0, swim.uShow.value + dt * 3));
+    swim.uShow.value = Math.min(1, Math.max(0, swim.uShow.value + dt * 3), Math.max(0, (-1.5 - camera.position.y) / 1.3)); /* leaving the water it melts into the haze */
   }
   let ready = true, follow = false, late = false;
 
@@ -1462,13 +1695,13 @@ function start() {
     /* a window narrower than the film looks along with the animal, from its place of arrival to the right side */
     const n = Math.min(1, Math.max(0, glow.currentTime / length - .15) / .5);
     drift.uBox.value.z = (1 - across) * (tallFilm ? .5 : n * n * (3 - 2 * n)) - across * aside;
-    drift.uShow.value = Math.min(1, drift.uShow.value + dt * 2.5);
+    drift.uShow.value = Math.min(1, drift.uShow.value + dt * 2.5, Math.max(0, (-1.5 - camera.position.y) / 1.3));
   }
 
   /* scroll story: surface > top view > dive > deep > resurface at sunset */
   const C = h => new THREE.Color(h);
   const top = id => document.getElementById(id).offsetTop;
-  let keys = [], narrow = false, start0 = 3.6, built = '';
+  let sunken = {}, keys = [], narrow = false, start0 = 3.6, built = '';
   function layout() {
     const w = innerWidth, h = canvas.clientHeight;
     /* a slow machine only gets coarser water (quality); the canvas, and the whale drawn on it, stay sharp */
@@ -1502,6 +1735,7 @@ function start() {
     const day = pal({ zen: '#0d5596', hor: '#9fd0e4', sun: '#ffe9c4', deep: '#075d8c', scat: '#35c3dc', cloud: '#eef7fa', tint: '#cdeeff' });
     const abyss = pal({ zen: '#0f7d96', hor: '#063a4e', sun: '#62c0d2', deep: '#021a2c', scat: '#0b6a7e', cloud: '#2a5c6a', tint: '#ffffff' });
     const dusk = pal({ zen: '#7b8cab', hor: '#ff9a80', sun: '#ffb884', deep: '#1d4a5c', scat: '#5a9a9c', cloud: '#ffbe94', tint: '#ffffff' });
+    sunken = pal({ zen: '#dc8c74', hor: '#8a6468', sun: '#ffac66', deep: '#232c50', scat: '#98706f' });
     keys = [
       { at: 0, cam: [0, 3.6, 13], look: [0, 2.35, 0], ...day },
       { at: top('about') * .95, cam: [0, 19, 6], look: [0, 0, -2], ...day },
@@ -1549,6 +1783,8 @@ function start() {
       sea['u' + name[0].toUpperCase() + name.slice(1)].value.copy(a[name]).lerp(b[name], k);
     }
     const evening = b === keys[keys.length - 1] ? k : 0;
+    /* seen from below, the water takes on the evening the nearer one comes to it: wine-dark depth, gold from above */
+    if (evening > 0 && camera.position.y < 0) { const late = Math.min(1, Math.max(0, (evening - .06) / .50)), m = late * late * (3 - 2 * late); for (const name in sunken) sea['u' + name[0].toUpperCase() + name.slice(1)].value.lerp(sunken[name], m); }
     sea.uEve.value = evening;
     bloom.strength = .32 + .02 * evening;
     bloom.threshold = 1.05 + 1.05 * evening; /* in the evening only the sun and its glints glow, not the bright air around it */
@@ -1599,11 +1835,26 @@ function start() {
     });
 
     bubbles.visible = dust.visible = fish.visible = camera.position.y < 0;
+    splash.move(camera.position.y, dt);
+    /* the reef comes out of the blue on the way down */
+    for (const p of reef) {
+      p.shown = p.ready ? Math.min(1, p.shown + dt * .8) : 0;
+      const near = p.near = (p.near || 0) + (Math.min(1, Math.max(0, (-4.35 - camera.position.y) / 1.7)) - (p.near || 0)) * part(.022);
+      p.wall.material.uniforms.uClear.value = p.clear * p.shown * near * near * (3 - 2 * near);
+      p.wall.visible = p.shown * near > .004 && camera.position.y < 0;
+    }
     swimBy();
     driftBy();
     /* the ends of its way lie outside the picture */
-    const bend = Math.abs(Math.sin(uWay.value * .05 + .9)), clear = drifting || (swimming && film.currentTime > film.duration * .62);
-    hurry += ((clear ? (bend > .96 ? 0 : 3.2) : 1) - hurry) * (1 - Math.pow(clear && bend > .96 ? .80 : .95, dt * 60));
+    const bend = Math.abs(Math.sin(uWay.value * .05 + .9)), clear = drifting || swimming || !splash.clear;
+    /* the shoal keeps one calm pace and never bolts: if it is still in the picture when the jellyfish is about to come, it melts into the blue and waits outside */
+    hurry += ((clear ? (bend > .96 ? 0 : 2.2) : 1) - hurry) * (1 - Math.pow(clear && bend > .96 ? .80 : .97, dt * 60));
+    const next = swimming && follow && film.duration - film.currentTime < 1 + pace * .9 && scrollY < deep.offsetTop + innerHeight * 2.2;
+    if ((drifting || next) && bend < .96) {
+      uSeen.value = Math.max(0, uSeen.value - dt * 1.1);
+      if (!uSeen.value) uWay.value = (Math.ceil((uWay.value * .05 + .9) / Math.PI - .5) * Math.PI + Math.PI / 2 - .9) / .05;
+    } else uSeen.value = bend > .96 ? 1 : Math.min(1, uSeen.value + dt);
+    fish.material.transparent = uSeen.value < 1;
     uWay.value += dt * 3 * hurry;
     moveWake(whaleWake, whale.visible, film, 0);
     moveWake(jellyWake, jelly.visible, glow, 0);
